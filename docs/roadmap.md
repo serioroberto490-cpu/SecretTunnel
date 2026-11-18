@@ -2,7 +2,7 @@
 
 ## Stato attuale
 
-Prima implementazione funzionale delle fasi 2–5 nei sorgenti; 8 test automatici superati e build Android/Windows riuscite.
+Prima implementazione funzionale delle fasi 2–5 nei sorgenti; 9 test unit/widget e un test nativo Windows superati, build Android/Windows e installer riusciti.
 La priorità successiva è la prova tra un telefono Android e un PC Windows fisici.
 Scoperta broadcast, firewall, menu di condivisione, scanner QR e comportamento nell'area di notifica richiedono verifica sul dispositivo.
 La grafica resta quella blu del prototipo; niente suoni o animazioni decorative.

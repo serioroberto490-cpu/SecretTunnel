@@ -12,8 +12,11 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'core/models.dart';
 import 'core/tunnel_service.dart';
 import 'platform/desktop.dart';
+import 'platform/app_metadata.dart';
 import 'ui/bathroom_door.dart';
 import 'ui/signed_screen.dart';
+import 'ui/sewer_wall.dart';
+import 'ui/drag_out_file.dart';
 
 ThemeData tunnelTheme() => ThemeData(
   useMaterial3: true,
@@ -22,6 +25,18 @@ ThemeData tunnelTheme() => ThemeData(
     brightness: Brightness.dark,
   ),
   scaffoldBackgroundColor: background,
+  cardTheme: CardThemeData(
+    color: const Color(0xf20d1923),
+    elevation: 0,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(5),
+      side: const BorderSide(color: Color(0xff30414e)),
+    ),
+  ),
+  navigationBarTheme: const NavigationBarThemeData(
+    backgroundColor: Color(0xff080f16),
+    indicatorColor: Color(0xff203b50),
+  ),
   splashFactory: NoSplash.splashFactory,
 );
 
@@ -56,6 +71,8 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
   TunnelService get service => widget.service;
   int page = 0;
   bool working = false;
+  bool dragOver = false;
+  final preparedExports = <String, Future<String>>{};
   String? shownMessage;
   final selected = <String>{};
   final drafts = <_Draft>[];
@@ -365,10 +382,65 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
     }
   });
 
+  Future<String> prepareDrag(StagedFile item) =>
+      preparedExports.putIfAbsent(item.id, () async {
+        final directory = Directory(
+          '${service.root.path}/dragExports/${item.id}',
+        );
+        await directory.create(recursive: true);
+        final destination = File('${directory.path}/${displayName(item.name)}');
+        if (!await destination.exists()) {
+          final linked = await DesktopIntegration.instance.linkExport(
+            service.inboxFile(item).path,
+            destination.path,
+          );
+          if (!linked) await service.inboxFile(item).copy(destination.path);
+        }
+        return destination.path;
+      });
+
+  Widget receivedHeader(StagedFile item) {
+    final header = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          const Icon(Icons.description_outlined, color: accentBlue),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.name, style: Theme.of(context).textTheme.titleMedium),
+                Text('${sizeLabel(item.size)} · da ${item.sender}'),
+                if (Platform.isWindows)
+                  const Text(
+                    'Trascina sul Desktop o in una cartella per copiarlo',
+                    style: TextStyle(fontSize: 12, color: Color(0xff8ba6ba)),
+                  ),
+              ],
+            ),
+          ),
+          if (Platform.isWindows) const Icon(Icons.drag_indicator),
+        ],
+      ),
+    );
+    if (!Platform.isWindows) return header;
+    return DragOutFile(
+      prepare: () => prepareDrag(item),
+      onError: (error) {
+        preparedExports.remove(item.id);
+        service.inform('Trascinamento non riuscito: $error');
+      },
+      child: header,
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('TUNNEL'),
+      title: const Row(
+        children: [ToiletSymbol(), SizedBox(width: 12), Text('TUNNEL')],
+      ),
       backgroundColor: background,
       actions: [
         Padding(
@@ -380,31 +452,33 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
         ),
       ],
     ),
-    body: SignedScreen(
-      child: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1000),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${service.name} · ${service.listening ? "LAN attiva" : "Ricezione sospesa"}',
-                      style: const TextStyle(color: accentBlue),
-                    ),
-                    const SizedBox(height: 24),
-                    if (page == 0) ...corridor(),
-                    if (page == 1) ...staging(),
-                    if (page == 2) ...activity(),
-                    if (page == 3) ...settings(),
-                  ],
+    body: SewerWall(
+      child: SignedScreen(
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1000),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${service.name} · ${service.listening ? "LAN attiva" : "Ricezione sospesa"}',
+                        style: const TextStyle(color: accentBlue),
+                      ),
+                      const SizedBox(height: 24),
+                      if (page == 0) ...corridor(),
+                      if (page == 1) ...staging(),
+                      if (page == 2) ...activity(),
+                      if (page == 3) ...settings(),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
@@ -493,8 +567,15 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
     const SizedBox(height: 16),
     DropTarget(
       enable: Platform.isWindows && !working && !service.busy,
+      onDragEntered: (_) => setState(() => dragOver = true),
+      onDragExited: (_) => setState(() => dragOver = false),
       onDragDone: (details) async {
-        if (mounted) setState(() => working = true);
+        if (mounted) {
+          setState(() {
+            working = true;
+            dragOver = false;
+          });
+        }
         try {
           await guard(() async {
             for (final item in details.files) {
@@ -506,11 +587,35 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
         }
       },
       child: Card(
+        color: dragOver ? const Color(0xff19384b) : null,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(5),
+          side: BorderSide(
+            color: dragOver ? accentBlue : const Color(0xff3d596b),
+            width: dragOver ? 2 : 1,
+          ),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             children: [
-              const Text('Aggiungi foto e documenti o trascinali qui.'),
+              const Icon(
+                Icons.move_to_inbox_outlined,
+                size: 30,
+                color: accentBlue,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                dragOver
+                    ? 'Rilascia qui i file'
+                    : 'Trascina qui foto e documenti',
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Area di ingresso · nessun invio finché non azioni lo sciacquone',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12),
+              ),
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: working || service.busy ? null : pick,
@@ -587,8 +692,7 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(item.name, style: Theme.of(context).textTheme.titleMedium),
-              Text('${sizeLabel(item.size)} · da ${item.sender}'),
+              receivedHeader(item),
               Wrap(
                 spacing: 8,
                 children: [
@@ -788,6 +892,11 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
       ),
     const SizedBox(height: 16),
     const Text('Solo LAN · trasferimenti TLS · nessun account · nessun suono'),
+    const SizedBox(height: 8),
+    Text(
+      AppMetadata.label,
+      style: const TextStyle(fontSize: 12, color: Color(0xff8ba6ba)),
+    ),
     if (Platform.isAndroid)
       const Text(
         'Tieni Tunnel aperto per ricevere. Uscendo dall’app i trasferimenti possono interrompersi.',

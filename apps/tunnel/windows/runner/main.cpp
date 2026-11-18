@@ -1,6 +1,7 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <ole2.h>
 
 #include "flutter_window.h"
 #include "utils.h"
@@ -15,7 +16,20 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
-  ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  ::OleInitialize(nullptr);
+
+  const HANDLE instance_mutex = CreateMutex(
+      nullptr, FALSE, L"Local\\Tunnel.RSEcosystem");
+  if (instance_mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
+    const HWND existing = FindWindow(nullptr, L"Tunnel - RS ecosystem");
+    if (existing) {
+      ShowWindow(existing, SW_RESTORE);
+      SetForegroundWindow(existing);
+    }
+    CloseHandle(instance_mutex);
+    OleUninitialize();
+    return EXIT_SUCCESS;
+  }
 
   flutter::DartProject project(L"data");
 
@@ -27,7 +41,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"tunnel", origin, size)) {
+  if (!window.Create(L"Tunnel - RS ecosystem", origin, size)) {
+    if (instance_mutex) CloseHandle(instance_mutex);
+    OleUninitialize();
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
@@ -38,6 +54,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
-  ::CoUninitialize();
+  if (instance_mutex) CloseHandle(instance_mutex);
+  ::OleUninitialize();
   return EXIT_SUCCESS;
 }

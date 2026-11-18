@@ -940,6 +940,8 @@ class TunnelService extends ChangeNotifier {
     if (await file.exists()) await file.delete();
     final opened = Directory('${root.path}/opened/${item.id}');
     if (await opened.exists()) await opened.delete(recursive: true);
+    final dragged = Directory('${root.path}/dragExports/${item.id}');
+    if (await dragged.exists()) await dragged.delete(recursive: true);
     _changed();
   }
 

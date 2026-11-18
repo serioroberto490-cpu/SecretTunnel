@@ -26,6 +26,13 @@ class MainActivity : FlutterActivity() {
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tunnel/files")
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "version" -> {
+                    @Suppress("DEPRECATION")
+                    val info = packageManager.getPackageInfo(packageName, 0)
+                    @Suppress("DEPRECATION")
+                    val code = info.versionCode
+                    result.success("${info.versionName}+$code")
+                }
                 "takeShared" -> {
                     dartReady = true
                     result.success(pending.toList())

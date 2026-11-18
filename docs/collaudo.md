@@ -8,9 +8,19 @@
 
 ## Verifiche automatiche
 
-Ultima esecuzione completata: **8 test superati**, analisi senza problemi,
-build Windows release e APK Android debug riuscite.
+Ultima esecuzione completata: **9 test unit/widget e un test nativo Windows superati**, analisi senza problemi,
+build Windows release, APK Android debug e installer per utente riusciti.
 Pacchetti e checksum creati in `artifacts/` (esclusa da Git).
+
+### Verifiche della versione 0.2.0
+
+Analisi senza problemi e **9 test unit/widget superati**.
+Test aggiuntivo Windows nativo superato: invio di `WM_CLOSE` (lo stesso evento della X),
+conferma finestra nascosta e icona presente, associazione TLS e trasferimento reale su loopback
+mentre la finestra resta nascosta.
+Il test usa identità/directory temporanee e non modifica le associazioni dell'utente.
+Non sostituisce la prova fisica tra due PC.
+La cartella `test-pc/Release` è aggiornata alla versione 0.2.0+2 ed esclusa da Git.
 
 La suite usa connessioni HTTPS reali su loopback e directory temporanee isolate.
 Non si tratta di prove tra due dispositivi fisici.
@@ -66,7 +76,8 @@ L'istanza aperta dallo smoke test è stata chiusa per aggiornare la build.
 
 ## Limiti noti
 
-- Plugin `desktop_drop` sulla serie 0.8 per compatibilità con `file_selector`: la build Android segnala la futura migrazione al Kotlin integrato. La compilazione attuale riesce.
+- Plugin `desktop_drop` sulla serie 0.8 per compatibilità con `file_selector`: la build Android segnala la futura migrazione al Kotlin integrato.
 - Identificativo Android ancora provvisorio e firma debug: non è un rilascio pubblico.
 - Nessuna notifica di sistema configurata; ricezione visibile nella vaschetta e avviso nell'app, senza suoni.
 - Nessun audit di sicurezza indipendente.
+- Installer, aggiornamento/disinstallazione e trascinamento verso Esplora file richiedono anche collaudo manuale su PC pulito; vedere `installer-windows.md`.

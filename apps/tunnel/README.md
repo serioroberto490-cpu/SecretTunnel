@@ -1,5 +1,7 @@
 # Tunnel — prima implementazione funzionale
 
+Versione 0.2.0, build 2. Unica fonte della versione: `pubspec.yaml`.
+
 Flutter 3.50+ / Dart 3.14+, Android e Windows.
 
 ## Funzionalità implementate nei sorgenti
@@ -14,9 +16,12 @@ Flutter 3.50+ / Dart 3.14+, Android e Windows.
 - Limite vaschetta configurabile.
 - Menu di condivisione Android e “Salva con nome” tramite selettore di sistema.
 - Trascinamento Windows, area di notifica e avvio automatico facoltativo.
+- Trascinamento nativo in uscita dalla vaschetta verso Desktop/Esplora file, solo copia.
+- Gestione nativa della X: finestra nascosta, ricezione attiva. Uscita reale dal menu dell'icona.
+- Istanza singola Windows e icona del gabinetto stilizzato.
 - Nessun suono; grafica blu senza animazioni decorative.
 
-Verificati 8 test automatici, analisi statica, build Windows release e APK Android debug.
+Verificati 9 test unit/widget e un test nativo Windows di ricezione a finestra nascosta, analisi statica, build Windows release e APK Android debug.
 Resta da effettuare la prova tra dispositivi fisici. Non confondere vecchie build dimostrative con questa implementazione.
 
 ## Sviluppo
@@ -58,9 +63,13 @@ Se scompare durante l'invio, il tentativo termina con avviso; non ci sono nuovi 
 
 ## Windows
 
-Con il supporto all'area di notifica attivo, chiudere la finestra lascia Tunnel in esecuzione.
+Chiudere la finestra lascia Tunnel in esecuzione: `WM_CLOSE` viene intercettato nel runner nativo prima della distruzione del motore Flutter.
 Usare “Esci” nel menu dell'icona per terminarlo.
+Se Windows non permette di creare l'icona, la X riduce a icona invece di nascondere una finestra irrecuperabile.
+Per esportare un file trascinandolo, afferrare il nome/icona nella vaschetta e trascinarlo sul Desktop o in Esplora file: il file resta nella vaschetta.
+Su NTFS la preparazione usa un collegamento fisico interno; dove non disponibile, crea una copia temporanea locale. “Pulisci” rimuove anche questa preparazione, non le copie esportate.
 L'avvio automatico è disabilitato finché non viene attivato nelle impostazioni.
+È configurabile anche nell'installer per utente.
 Se si sposta la cartella della build, disattivare e riattivare l'opzione per aggiornare il percorso.
 
 ## Android

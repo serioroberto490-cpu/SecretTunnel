@@ -3,6 +3,7 @@
 
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
 
 #include <memory>
 
@@ -23,6 +24,15 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  bool AddTrayIcon();
+  void ShowFromTray();
+  void ShowTrayMenu();
+  bool tray_ready_ = false;
+  bool exit_requested_ = false;
+  bool dart_ready_ = false;
+  HWND tray_window_ = nullptr;
+  UINT taskbar_created_ = 0;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
   // The project to run.
   flutter::DartProject project_;
 

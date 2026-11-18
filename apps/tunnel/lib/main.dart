@@ -7,6 +7,7 @@ import 'app.dart';
 import 'core/identity.dart';
 import 'core/tunnel_service.dart';
 import 'platform/desktop.dart';
+import 'platform/app_metadata.dart';
 import 'ui/signed_screen.dart';
 
 Future<void> main() async {
@@ -31,6 +32,7 @@ class _BootstrapState extends State<_Bootstrap> {
     );
     try {
       await service.initialize();
+      await AppMetadata.load();
       if (Platform.isWindows) {
         try {
           await DesktopIntegration.instance.initialize(service);

@@ -1,15 +1,15 @@
 import 'dart:io';
 
-import 'package:tray_manager/tray_manager.dart' as tray;
-import 'package:window_manager/window_manager.dart' as wm;
+import 'package:flutter/services.dart';
 
 import '../core/tunnel_service.dart';
 
 class DesktopIntegration {
   DesktopIntegration._();
   static final instance = DesktopIntegration._();
-  tray.TrayIcon? _icon;
+  static const channel = MethodChannel('tunnel/desktop');
   bool startupEnabled = false;
+  bool backgroundReady = false;
   bool _exiting = false;
   static const _startupKey =
       r'HKCU\Software\Microsoft\Windows\CurrentVersion\Run';
@@ -28,56 +28,35 @@ class DesktopIntegration {
 
   Future<void> initialize(TunnelService service) async {
     startupEnabled = await _readStartup();
-    final window = wm.WindowManager.instance.getCurrent();
-    if (window == null) return;
-    window.title = 'Tunnel — scambio locale';
-    final icon = tray.TrayIcon.create();
-    if (icon == null) return;
-    _icon = icon;
-    icon.icon = tray.ImageAsset.fromAsset('assets/tray.ico');
-    icon.setTooltip('Tunnel · pronto a ricevere sulla rete locale');
-    final menu = tray.Menu.create()!;
-    final show = tray.MenuItem.createWithLabelAndType(
-      'Apri Tunnel',
-      tray.MenuItemType.normal,
-    )!;
-    show.addListener((event) {
-      if (event is tray.MenuItemClickedEvent) {
-        window.show();
-        window.focus();
-      }
-    });
-    final quit = tray.MenuItem.createWithLabelAndType(
-      'Esci',
-      tray.MenuItemType.normal,
-    )!;
-    quit.addListener((event) async {
-      if (event is tray.MenuItemClickedEvent && !_exiting) {
+    channel.setMethodCallHandler((call) async {
+      if (call.method == 'quitRequested' && !_exiting) {
         _exiting = true;
-        await service.shutdown();
-        icon.dispose();
-        window.close();
+        try {
+          await service.shutdown();
+          await channel.invokeMethod<void>('exit');
+        } on Object {
+          _exiting = false;
+          rethrow;
+        }
       }
     });
-    menu.addItem(show);
-    menu.addSeparator();
-    menu.addItem(quit);
-    icon.setContextMenu(menu);
-    icon.setContextMenuTrigger(tray.ContextMenuTrigger.rightClicked);
-    icon.addListener((event) {
-      if (event is tray.TrayIconClickedEvent) {
-        window.show();
-        window.focus();
-      }
-    });
-    icon.setVisible(true);
-    window.addListener((event) {
-      if (event is wm.WindowCloseRequestedEvent && !_exiting && _icon != null) {
-        event.request.cancel();
-        window.hide();
-      }
-    });
+    backgroundReady = await channel.invokeMethod<bool>('initialize') ?? false;
+    if (!backgroundReady) {
+      service.inform(
+        'Icona di notifica non disponibile: la X ridurrà a icona Tunnel.',
+      );
+    }
   }
+
+  Future<bool> startFileDrag(String path) async =>
+      await channel.invokeMethod<bool>('dragFile', {'path': path}) ?? false;
+
+  Future<bool> linkExport(String source, String destination) async =>
+      await channel.invokeMethod<bool>('prepareExport', {
+        'source': source,
+        'destination': destination,
+      }) ??
+      false;
 
   Future<void> setStartup(bool enabled) async {
     if (enabled) {

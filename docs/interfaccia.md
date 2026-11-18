@@ -5,6 +5,9 @@
 Illustrazione statica scura e industriale: cemento, piastrelle crepate, tubature e metallo usurato.
 Palette predominante blu notte, acciaio e azzurro freddo: fondo `#0c1422`, accento `#78bfff`.
 Le porte disponibili lasciano intravedere luce azzurra; le porte offline restano blu scuro e spente.
+Pareti a mattonelle scure con fughe profonde, crepe ramificate e tubature ai bordi.
+Le porte hanno cardini ossidati, graffi e crepe. Tutto è disegnato staticamente in vettoriale, senza risorse online.
+Icona: gabinetto stilizzato, riconoscibile anche nell'area di notifica.
 Ogni dispositivo è una porta di bagno di una stazione di servizio malandata.
 
 Usare poche risorse grafiche riutilizzabili e leggere. Evitare scene 3D, video, particelle, neon animati e rendering continuo.
