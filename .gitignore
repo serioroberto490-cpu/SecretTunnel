@@ -1,0 +1,38 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.pem
+*.key
+
+# Editors and operating systems
+.idea/
+.vs/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Generated output (technology to be selected)
+build/
+dist/
+out/
+artifacts/
+bin/
+obj/
+node_modules/
+.dart_tool/
+.gradle/
+local.properties
+
+# Runtime data: never commit received files, identities or device pairings
+.local/
+runtime/
+staging-data/
+*.log
+*.tmp
