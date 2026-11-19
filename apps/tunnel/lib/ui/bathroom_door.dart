@@ -11,19 +11,35 @@ class BathroomDoor extends StatelessWidget {
     required this.selected,
     required this.onTap,
     super.key,
-  });
-  final Peer peer;
+  }) : deviceName = null,
+       available = null;
+  const BathroomDoor.unpaired({
+    required this.deviceName,
+    required this.available,
+    required this.onTap,
+    super.key,
+  }) : peer = null,
+       selected = false;
+  final Peer? peer;
+  final String? deviceName;
+  final bool? available;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final online = peer.online;
+    final online = peer?.online ?? available!;
+    final name = peer?.name ?? deviceName!;
+    final status = peer == null
+        ? 'Da associare · Bussa'
+        : online
+        ? 'Disponibile'
+        : 'Offline';
     return Semantics(
       button: true,
       enabled: online,
       selected: selected,
-      label: '${peer.name}, ${online ? "Disponibile" : "Offline"}',
+      label: '$name, $status',
       child: ExcludeSemantics(
         child: SizedBox(
           width: 190,
@@ -51,7 +67,7 @@ class BathroomDoor extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  peer.name,
+                  name,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: online ? Colors.white : const Color(0xffa0aab5),
@@ -74,7 +90,7 @@ class BathroomDoor extends StatelessWidget {
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
-                        online ? 'Disponibile' : 'Offline',
+                        status,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: online ? accentBlue : Colors.grey,

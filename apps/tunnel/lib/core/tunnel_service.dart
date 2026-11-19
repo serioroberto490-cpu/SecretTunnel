@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import 'identity.dart';
+import 'knock_pairing.dart';
 import 'models.dart';
 
 const discoveryPort = 45871;
@@ -24,6 +25,34 @@ class TunnelService extends ChangeNotifier {
   final SecretStore secrets;
   final int preferredPort;
   final bool discovery;
+  final Map<String, NearbyDevice> _nearby = {};
+  List<NearbyDevice> get nearby => _nearby.values
+      .where((d) => d.online && !peers.any((p) => p.id == d.id))
+      .toList();
+  bool visibleToNewDevices = true;
+  late final KnockPairing knocks = KnockPairing(
+    localId: () => id,
+    localName: () => name,
+    localPort: () => port,
+    enabled: () => visibleToNewDevices && listening && !_closed,
+    transport: _jsonCall,
+    trust: (peer) async {
+      if (peers.any((p) => p.id == peer.id)) {
+        throw StateError(
+          'Dispositivo già associato: revoca prima di riassociare',
+        );
+      }
+      peers.add(peer);
+      try {
+        await _saveSecrets();
+      } on Object {
+        peers.remove(peer);
+        rethrow;
+      }
+      _nearby.remove(peer.id);
+      _changed();
+    },
+  )..addListener(_changed);
   final List<Peer> peers = [];
   final List<StagedFile> inbox = [];
   final List<SendJob> jobs = [];
@@ -103,6 +132,8 @@ class TunnelService extends ChangeNotifier {
     } else {
       _credentials = Map<String, dynamic>.from(jsonDecode(saved) as Map);
       name = _credentials['name'] as String;
+      visibleToNewDevices =
+          _credentials['visibleToNewDevices'] as bool? ?? true;
       peers.addAll(
         (_credentials['peers'] as List).map(
           (item) => Peer.fromJson(Map<String, dynamic>.from(item as Map)),
@@ -171,6 +202,7 @@ class TunnelService extends ChangeNotifier {
 
   Future<void> _saveSecrets() async {
     _credentials['name'] = name;
+    _credentials['visibleToNewDevices'] = visibleToNewDevices;
     _credentials['peers'] = peers.map((p) => p.toJson()).toList();
     final snapshot = jsonEncode(_credentials);
     final operation = _secretWrites.then((_) => secrets.write(snapshot));
@@ -201,6 +233,17 @@ class TunnelService extends ChangeNotifier {
     final next = displayName(value);
     if (next.length > 40) throw ArgumentError('Massimo 40 caratteri');
     name = next;
+    await _saveSecrets();
+    _beacon();
+    _changed();
+  }
+
+  Future<void> setVisibleToNewDevices(bool value) async {
+    visibleToNewDevices = value;
+    if (!value) {
+      knocks.stop();
+      _nearby.clear();
+    }
     await _saveSecrets();
     _beacon();
     _changed();
@@ -288,6 +331,7 @@ class TunnelService extends ChangeNotifier {
       }
       _beacon();
       _timer = Timer.periodic(const Duration(seconds: 8), (_) {
+        _nearby.removeWhere((_, device) => !device.online);
         _beacon();
         for (final peer in List<Peer>.of(peers)) {
           unawaited(probe(peer));
@@ -304,7 +348,13 @@ class TunnelService extends ChangeNotifier {
   void _beacon() {
     if (_udp == null || _server == null) return;
     final bytes = utf8.encode(
-      jsonEncode({'app': 'tunnel-lan-v1', 'id': id, 'port': port}),
+      jsonEncode({
+        'app': 'tunnel-lan-v1',
+        'id': id,
+        'port': port,
+        if (visibleToNewDevices) 'name': name,
+        if (visibleToNewDevices) 'knock': 1,
+      }),
     );
     try {
       _udp!.send(bytes, InternetAddress('255.255.255.255'), discoveryPort);
@@ -320,10 +370,28 @@ class TunnelService extends ChangeNotifier {
       if (data['app'] != 'tunnel-lan-v1' || data['id'] == id) return;
       final found = peers.where((p) => p.id == data['id']).firstOrNull;
       final candidatePort = data['port'];
-      if (found == null ||
-          candidatePort is! int ||
-          candidatePort < 1 ||
-          candidatePort > 65535) {
+      if (candidatePort is! int || candidatePort < 1 || candidatePort > 65535) {
+        return;
+      }
+      if (found == null) {
+        final candidateId = data['id'];
+        final candidateName = data['name'];
+        if (!visibleToNewDevices ||
+            data['knock'] != 1 ||
+            candidateId is! String ||
+            !validId(candidateId) ||
+            candidateName is! String ||
+            candidateName.length > 40) {
+          return;
+        }
+        if (_nearby.length >= 64 && !_nearby.containsKey(candidateId)) return;
+        _nearby[candidateId] = NearbyDevice(
+          id: candidateId,
+          name: displayName(candidateName),
+          host: packet.address.address,
+          port: candidatePort,
+        );
+        _changed(progressOnly: true);
         return;
       }
       // Discovery data is untrusted: promote address only after a pinned TLS probe.
@@ -511,6 +579,21 @@ class TunnelService extends ChangeNotifier {
     }
     _requests++;
     try {
+      if (request.method == 'POST' &&
+          request.uri.path.startsWith('/v1/knock/')) {
+        final body = await _readJson(request);
+        if (request.uri.path == '/v1/knock/request' &&
+            peers.any((peer) => peer.id == body['id'])) {
+          throw StateError('Dispositivo già associato');
+        }
+        final result = await knocks.handle(
+          request.uri.path,
+          body,
+          request.connectionInfo!.remoteAddress.address,
+        );
+        await _respond(request, 200, result);
+        return;
+      }
       if (request.method == 'POST' && request.uri.path == '/v1/pair') {
         await _acceptPair(request);
         return;
@@ -959,6 +1042,8 @@ class TunnelService extends ChangeNotifier {
   }
 
   Future<void> _stopNetwork() async {
+    knocks.stop();
+    _nearby.clear();
     _timer?.cancel();
     _timer = null;
     cancelInvitation();
@@ -987,6 +1072,7 @@ class TunnelService extends ChangeNotifier {
     await _instanceLock?.close();
     _instanceLock = null;
     _closed = true;
+    knocks.dispose();
     super.dispose();
   }
 }

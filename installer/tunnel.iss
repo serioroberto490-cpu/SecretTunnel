@@ -41,6 +41,8 @@ Name: "autostart"; Description: "Avvia Tunnel automaticamente con Windows"; Flag
 
 [Files]
 Source: "..\apps\tunnel\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\artifacts\Tunnel-runtime-files.txt"; DestDir: "{app}"; DestName: ".tunnel-runtime-files.txt"; Flags: ignoreversion
+Source: "legacy-runtime-0.2.0.txt"; Flags: dontcopy
 
 [Icons]
 Name: "{autoprograms}\Tunnel"; Filename: "{app}\tunnel.exe"; WorkingDir: "{app}"
@@ -55,3 +57,78 @@ Filename: "{app}\tunnel.exe"; WorkingDir: "{app}"; Description: "Avvia Tunnel"; 
 
 ; Deliberately no [UninstallDelete]: identities, pairings and received files
 ; live in Application Support, outside the installation directory.
+
+[Code]
+var
+  PreviousRuntimeFiles: TArrayOfString;
+
+function IsManagedRuntimePath(const Relative: String): Boolean;
+begin
+  { Never allow absolute paths, traversal, alternate streams or arbitrary
+    user documents in a modified manifest. Only the application runtime. }
+  Result := False;
+  if (Relative = '') or (Pos('..', Relative) > 0) or
+     (Pos(':', Relative) > 0) or (Pos('/', Relative) > 0) or
+     (Copy(Relative, 1, 1) = '\') then Exit;
+  Result := (CompareText(Relative, 'tunnel.exe') = 0) or
+    (CompareText(Relative, 'native_assets.json') = 0) or
+    ((ExtractFileDir(Relative) = '') and
+     (CompareText(ExtractFileExt(Relative), '.dll') = 0)) or
+    (CompareText(Copy(Relative, 1, 5), 'data\') = 0);
+end;
+
+function IsCurrentRuntimeFile(const Relative: String;
+  const CurrentFiles: TArrayOfString): Boolean;
+var
+  Index: Integer;
+begin
+  Result := False;
+  for Index := 0 to GetArrayLength(CurrentFiles) - 1 do
+    if CompareText(Relative, CurrentFiles[Index]) = 0 then begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  CurrentFiles: TArrayOfString;
+  Index: Integer;
+  Relative, Filename, Parent, AppDir: String;
+begin
+  AppDir := ExpandConstant('{app}');
+  if CurStep = ssInstall then begin
+    if not LoadStringsFromFile(AppDir + '\.tunnel-runtime-files.txt',
+      PreviousRuntimeFiles) then begin
+      { Known inventory for setups predating managed manifests. }
+      ExtractTemporaryFile('legacy-runtime-0.2.0.txt');
+      LoadStringsFromFile(ExpandConstant('{tmp}\legacy-runtime-0.2.0.txt'),
+        PreviousRuntimeFiles);
+    end;
+  end;
+  if CurStep = ssPostInstall then begin
+    { Remove obsolete files only after all new files were installed. No
+      recursive deletion: personal files and non-empty folders are retained. }
+    if not LoadStringsFromFile(AppDir + '\.tunnel-runtime-files.txt',
+      CurrentFiles) then Exit;
+    for Index := 0 to GetArrayLength(PreviousRuntimeFiles) - 1 do begin
+      Relative := PreviousRuntimeFiles[Index];
+      if IsManagedRuntimePath(Relative) and
+         not IsCurrentRuntimeFile(Relative, CurrentFiles) then begin
+        Filename := AppDir + '\' + Relative;
+        if FileExists(Filename) then begin
+          if DeleteFile(Filename) then
+            Log('Removed obsolete Tunnel runtime: ' + Relative)
+          else
+            Log('Could not remove obsolete Tunnel runtime: ' + Relative);
+        end;
+        Parent := ExtractFileDir(Filename);
+        while (CompareText(Parent, AppDir) <> 0) and
+          (Length(Parent) > Length(AppDir)) do begin
+          if not RemoveDir(Parent) then Break;
+          Parent := ExtractFileDir(Parent);
+        end;
+      end;
+    end;
+  end;
+end;

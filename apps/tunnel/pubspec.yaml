@@ -1,7 +1,7 @@
 name: tunnel
 description: Scambio locale di file tra Android e Windows.
 publish_to: none
-version: 0.2.0+2
+version: 0.3.0+4
 
 environment:
   sdk: '>=3.14.0 <4.0.0'
@@ -13,6 +13,7 @@ dependencies:
   material_ui: ^1.11.1
   basic_utils: ^5.8.2
   crypto: ^3.0.8
+  pointycastle: ^4.0.0
   flutter_secure_storage: ^11.2.0
   path_provider: ^2.1.6
   file_selector: ^1.1.0

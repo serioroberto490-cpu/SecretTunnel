@@ -2,7 +2,7 @@
 
 ## Utilizzo
 
-Distribuire `artifacts/Tunnel-Setup-0.2.0-build2-x64.exe` agli altri PC Windows x64.
+Distribuire il setup della versione desiderata in `artifacts/Tunnel-Setup-<versione>-build<numero>-x64.exe` agli altri PC Windows x64.
 
 - Installazione per utente in `%LOCALAPPDATA%\Programs\Tunnel`.
 - Nessun SDK, Flutter, Visual Studio o download di runtime richiesto sul destinatario.
@@ -22,6 +22,14 @@ Prima di aggiornare, usare “Esci” dal menu dell'icona vicino all'orologio.
 La X non termina il programma: lo lascia pronto a ricevere.
 Il programma di installazione controlla l'istanza attiva prima di sostituire i file.
 
+Dalla 0.3.0 il setup mantiene un inventario `.tunnel-runtime-files.txt` nella cartella
+del programma: sovrascrive i componenti presenti nella nuova versione e rimuove quelli
+elencati dal vecchio inventario che non servono più, solo dopo la copia riuscita.
+Per aggiornamenti dalla 0.2.0 usa l'inventario noto di quella release.
+La pulizia è limitata all'eseguibile, alle DLL, a `native_assets.json` e ai file runtime sotto `data\`;
+non usa cancellazioni ricorsive e non elimina file estranei all'inventario o cartelle non vuote.
+File obsoleti ancora bloccati vengono segnalati nel log, non forzati.
+
 Identità, associazioni e vaschetta sono nell'Application Support Directory, non nella cartella del programma.
 Installer e disinstaller non cancellano questi dati.
 I metadati legacy CompanyName/ProductName del runner vengono mantenuti per non cambiare involontariamente la posizione dei dati esistenti.
@@ -38,6 +46,7 @@ Unica fonte della versione: `apps/tunnel/pubspec.yaml`.
 .\scripts\generate-icons.ps1
 .\scripts\verify.ps1 -BuildWindows -BuildAndroid -WindowsIntegration
 .\scripts\build-installer.ps1 -SkipBuild
+.\scripts\test-installer-cleanup.ps1
 .\scripts\package.ps1
 .\scripts\update-test-pc.ps1
 ```
@@ -47,11 +56,18 @@ La versione installata del compilatore indica uso non commerciale: prima di un u
 L'installer legge versione e build dal pubspec attraverso lo script di build.
 Il suo AppId rimane stabile tra aggiornamenti.
 
+La pulizia è stata verificata con un setup isolato che usa lo stesso codice di
+produzione, senza installare Tunnel né creare voci di registro/disinstallazione:
+componenti obsoleti rimossi, file estranei conservati e percorsi di traversal rifiutati,
+sia con inventario sia con fallback legacy. La prova non sostituisce un aggiornamento
+completo su un PC fisico già configurato.
+
 ## Controlli su un PC pulito ancora necessari
 
 - Installazione con account standard, senza tool di sviluppo.
 - Primo avvio con runtime app-local.
 - Scelta e revoca dell'avvio automatico.
 - Aggiornamento sopra una versione installata mantenendo associazioni e ricevuti.
+- Verifica rimozione di un componente obsoleto inventariato e conservazione di un file estraneo.
 - Disinstallazione e successiva reinstallazione.
 - Drag & drop verso Desktop/Esplora file con nomi Unicode, duplicati e file grandi.

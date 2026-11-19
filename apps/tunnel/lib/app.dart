@@ -13,10 +13,12 @@ import 'core/models.dart';
 import 'core/tunnel_service.dart';
 import 'platform/desktop.dart';
 import 'platform/app_metadata.dart';
+import 'platform/apk_installer.dart';
 import 'ui/bathroom_door.dart';
 import 'ui/signed_screen.dart';
 import 'ui/sewer_wall.dart';
 import 'ui/drag_out_file.dart';
+import 'ui/knock_panel.dart';
 
 ThemeData tunnelTheme() => ThemeData(
   useMaterial3: true,
@@ -76,6 +78,8 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
   String? shownMessage;
   final selected = <String>{};
   final drafts = <_Draft>[];
+  final apkInstaller = ApkInstaller();
+  String? installingApkId;
 
   @override
   void initState() {
@@ -216,7 +220,11 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
     await service.sendPending(only: submitted);
   });
 
-  Future<bool> confirm(String title, String text) async =>
+  Future<bool> confirm(
+    String title,
+    String text, {
+    String confirmLabel = 'Conferma',
+  }) async =>
       await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -229,7 +237,7 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Conferma'),
+              child: Text(confirmLabel),
             ),
           ],
         ),
@@ -382,6 +390,64 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
     }
   });
 
+  Future<void> installApk(StagedFile item) async {
+    if (installingApkId != null) return;
+    setState(() => installingApkId = item.id);
+    try {
+      final outcome = await apkInstaller.install(
+        sourcePath: service.inboxFile(item).path,
+        name: item.name,
+        confirmInstall: () async =>
+            mounted &&
+            await confirm(
+              'Installare questo APK?',
+              '${item.name}\n\nProsegui solo se il file proviene da una fonte '
+                  'attendibile. Android chiederà la conferma finale. '
+                  'Il file resterà nella vaschetta.',
+              confirmLabel: 'Continua',
+            ),
+        confirmPermission: () async =>
+            mounted &&
+            await confirm(
+              'Autorizza Tunnel come origine',
+              'Android deve consentire a Tunnel di richiedere l’installazione '
+                  'di app. Aprirò la pagina “Installa app sconosciute”: abilita '
+                  '“Consenti da questa origine” solo per Tunnel, poi torna qui.\n\n'
+                  'Puoi revocare questa autorizzazione dalle impostazioni Android. '
+                  'Se preferisci, annulla e usa Salva.',
+              confirmLabel: 'Apri impostazioni',
+            ),
+      );
+      if (!mounted) return;
+      switch (outcome) {
+        case ApkInstallOutcome.cancelled:
+          break;
+        case ApkInstallOutcome.permissionDenied:
+          service.inform(
+            'Autorizzazione non concessa. Nessuna installazione '
+            'avviata: puoi riprovare o salvare l’APK.',
+          );
+        case ApkInstallOutcome.installerOpened:
+          service.inform(
+            'Richiesta inviata all’installer Android: '
+            'conferma lì per proseguire. Il file resta nella vaschetta.',
+          );
+      }
+    } on PlatformException catch (error) {
+      if (mounted) {
+        service.inform(
+          error.message ??
+              'Impossibile richiedere '
+                  'l’installazione. Puoi salvare l’APK e aprirlo dal gestore file.',
+        );
+      }
+    } on Object catch (error) {
+      if (mounted) service.inform('Installazione non avviata: $error');
+    } finally {
+      if (mounted) setState(() => installingApkId = null);
+    }
+  }
+
   Future<String> prepareDrag(StagedFile item) =>
       preparedExports.putIfAbsent(item.id, () async {
         final directory = Directory(
@@ -438,8 +504,26 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Row(
-        children: [ToiletSymbol(), SizedBox(width: 12), Text('TUNNEL')],
+      title: Row(
+        children: [
+          const ToiletSymbol(),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('TUNNEL'),
+                Text(
+                  AppMetadata.label,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xff8ba6ba),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
       backgroundColor: background,
       actions: [
@@ -469,6 +553,7 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
                         style: const TextStyle(color: accentBlue),
                       ),
                       const SizedBox(height: 24),
+                      KnockPanel(pairing: service.knocks, run: guard),
                       if (page == 0) ...corridor(),
                       if (page == 1) ...staging(),
                       if (page == 2) ...activity(),
@@ -507,6 +592,27 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
       style: Theme.of(context).textTheme.headlineMedium,
     ),
     const SizedBox(height: 12),
+    if (service.visibleToNewDevices) ...[
+      const Text('Bagni in rete · nomi non verificati'),
+      const SizedBox(height: 12),
+      if (service.nearby.isEmpty)
+        const Text(
+          'Nessun nuovo Bagno visibile. Apri Tunnel sull’altro dispositivo e abilita la visibilità.',
+        ),
+      Wrap(
+        spacing: 16,
+        runSpacing: 16,
+        children: [
+          for (final device in service.nearby)
+            BathroomDoor.unpaired(
+              deviceName: device.name,
+              available: device.online,
+              onTap: () => guard(() => service.knocks.start(device)),
+            ),
+        ],
+      ),
+      const SizedBox(height: 16),
+    ],
     if (service.peers.isEmpty) ...[
       const Text(
         'Nessun Bagno associato. Configura i tuoi dispositivi per iniziare.',
@@ -696,34 +802,51 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
               Wrap(
                 spacing: 8,
                 children: [
-                  TextButton.icon(
-                    onPressed: () => guard(() async {
-                      final directory = Directory(
-                        '${service.root.path}/opened/${item.id}',
-                      );
-                      await directory.create(recursive: true);
-                      final copy = await service
-                          .inboxFile(item)
-                          .copy('${directory.path}/${displayName(item.name)}');
-                      final result = await OpenFilex.open(copy.path);
-                      if (result.type != ResultType.done) {
-                        throw StateError(result.message);
-                      }
-                    }),
-                    icon: const Icon(Icons.open_in_new),
-                    label: const Text('Apri'),
-                  ),
+                  if (Platform.isAndroid && ApkInstaller.isApk(item.name))
+                    TextButton.icon(
+                      onPressed: installingApkId == null
+                          ? () => installApk(item)
+                          : null,
+                      icon: const Icon(Icons.install_mobile),
+                      label: Text(
+                        installingApkId == item.id
+                            ? 'Preparazione…'
+                            : 'Installa',
+                      ),
+                    )
+                  else
+                    TextButton.icon(
+                      onPressed: () => guard(() async {
+                        final directory = Directory(
+                          '${service.root.path}/opened/${item.id}',
+                        );
+                        await directory.create(recursive: true);
+                        final copy = await service
+                            .inboxFile(item)
+                            .copy(
+                              '${directory.path}/${displayName(item.name)}',
+                            );
+                        final result = await OpenFilex.open(copy.path);
+                        if (result.type != ResultType.done) {
+                          throw StateError(result.message);
+                        }
+                      }),
+                      icon: const Icon(Icons.open_in_new),
+                      label: const Text('Apri'),
+                    ),
                   TextButton.icon(
                     onPressed: () => saveFile(item),
                     icon: const Icon(Icons.save_alt),
                     label: const Text('Salva'),
                   ),
                   TextButton.icon(
-                    onPressed: () => guard(() async {
-                      if (await confirm('Elimina file?', item.name)) {
-                        await service.deleteReceived(item);
-                      }
-                    }),
+                    onPressed: installingApkId != null
+                        ? null
+                        : () => guard(() async {
+                            if (await confirm('Elimina file?', item.name)) {
+                              await service.deleteReceived(item);
+                            }
+                          }),
                     icon: const Icon(Icons.delete_outline),
                     label: const Text('Elimina'),
                   ),
@@ -735,7 +858,7 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
       ),
     const SizedBox(height: 16),
     OutlinedButton.icon(
-      onPressed: service.inbox.isEmpty
+      onPressed: service.inbox.isEmpty || installingApkId != null
           ? null
           : () => guard(() async {
               if (await confirm(
@@ -799,6 +922,15 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
     Text(
       'Dietro le tubature',
       style: Theme.of(context).textTheme.headlineMedium,
+    ),
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Rendimi visibile ai nuovi dispositivi'),
+      subtitle: const Text(
+        'Mostra il nome del Bagno sulla LAN e consenti le bussate. I dispositivi già associati continuano a funzionare.',
+      ),
+      value: service.visibleToNewDevices,
+      onChanged: (value) => guard(() => service.setVisibleToNewDevices(value)),
     ),
     ListTile(
       contentPadding: EdgeInsets.zero,

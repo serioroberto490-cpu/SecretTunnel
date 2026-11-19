@@ -2,13 +2,30 @@
 
 ## Ambiente
 
+**Aggiornamento 0.3.0+4:** nuova associazione “Bussa”, con test SRP, consenso,
+PIN errato, limite di tre tentativi, rifiuto, annullamento, scadenza, visibilità e recupero della risposta finale persa.
+Analisi statica senza problemi e **27 test unit/widget superati**.
+Trasferimenti bidirezionali verificati su HTTPS reale in loopback dopo il pairing con codice.
+I test non sostituiscono la prova della scoperta broadcast e del pairing tra Android e Windows fisici.
+APK Android debug e Windows release compilati dopo conferma dell'utente, con versione
+0.3.0+4 e certificato Android originale verificati. Versione visibile anche nell'intestazione.
+Pulizia del setup verificata con due installazioni harness isolate, senza registrare
+Tunnel o modificare i suoi dati: inventario e fallback legacy, conservazione dei file
+estranei e rifiuto di percorsi fuori dalla cartella. Resta da provare l'aggiornamento
+completo dell'installazione reale. Il test nativo Windows in background non è stato
+rieseguito per questa versione; il risultato precedente resta riferito alla 0.2.0.
+
+**Aggiornamento 0.2.1+3:** analisi statica senza problemi e 17 test unit/widget superati, inclusi 8 test con canale Android simulato per l'installazione APK.
+APK debug compilato dopo conferma dell'utente; firma v2 originale, versione/build e permesso REQUEST_INSTALL_PACKAGES verificati. Flusso delle autorizzazioni e lettura dell'URI ancora da provare sul telefono.
+Gli esiti di build e test nativo Windows riportati sotto si riferiscono alla 0.2.0.
+
 - Windows 11 x64, Flutter 3.50.0, Dart 3.14.0.
 - Visual Studio 2022 con C++/ATL e Windows SDK.
 - Android SDK 36, NDK 28.2.13676358, Java incluso in Android Studio.
 
 ## Verifiche automatiche
 
-Ultima esecuzione completata: **9 test unit/widget e un test nativo Windows superati**, analisi senza problemi,
+Per la versione **0.2.0**: **9 test unit/widget e un test nativo Windows superati**, analisi senza problemi,
 build Windows release, APK Android debug e installer per utente riusciti.
 Pacchetti e checksum creati in `artifacts/` (esclusa da Git).
 
@@ -73,6 +90,8 @@ L'istanza aperta dallo smoke test è stata chiusa per aggiornare la build.
 8. Invio multiplo con un destinatario che si disconnette.
 9. Pulizia locale: copie esportate e originali devono restare intatti.
 10. Avvio automatico Windows, disattivazione e uscita dal menu nell'area di notifica.
+11. Due dispositivi aggiornati: porte sconosciute, Bussa, Accetta, codice mostrato a chi bussa e inserito dal destinatario.
+12. Visibilità disattivata, rifiuto, scadenza, tre codici errati e rete ospiti isolata; QR/inviti restano disponibili.
 
 ## Limiti noti
 

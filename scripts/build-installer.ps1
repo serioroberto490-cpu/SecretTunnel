@@ -36,6 +36,11 @@ $crt = Get-ChildItem (Join-Path $vs 'VC\Redist\MSVC') -Directory |
   Where-Object { Test-Path $_ } | Select-Object -First 1
 if (!$crt) { throw 'Runtime Microsoft VC143 non trovato' }
 Copy-Item (Join-Path $crt '*.dll') $release -Force
+$manifest = Join-Path $root 'artifacts\Tunnel-runtime-files.txt'
+New-Item -ItemType Directory -Path (Split-Path $manifest -Parent) -Force | Out-Null
+Get-ChildItem $release -File -Recurse | ForEach-Object {
+  $_.FullName.Substring($release.Length + 1)
+} | Sort-Object | Set-Content $manifest -Encoding UTF8
 & $compiler "/DAppVersion=$version" "/DBuildNumber=$build" (Join-Path $root 'installer\tunnel.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Compilazione installer fallita' }
 $setup = Join-Path $root "artifacts\Tunnel-Setup-$version-build$build-x64.exe"

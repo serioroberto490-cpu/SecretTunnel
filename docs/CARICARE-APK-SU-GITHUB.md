@@ -1,5 +1,11 @@
 # Caricare manualmente APK e setup Windows su GitHub
 
+> **Aggiornamento sorgenti:** il codice locale ora è **0.2.1+3**, con APK debug compilato e verificato in `artifacts/Tunnel-0.2.1-build3-android-debug.apk`.
+> Gli allegati già verificati sotto `dist/releases/v0.2.0/` restano **0.2.0+2**.
+> Per pubblicare questi ultimi, selezionare il commit della 0.2.0
+> `22df800ccb1b075f8ccd30315fa3dcd7fa2417d4`, non un commit con le nuove modifiche 0.2.1.
+> Per pubblicare la 0.2.1 occorre preparare nuovi allegati/note dedicati e scegliere il relativo commit, senza sostituire la 0.2.0. Non è stata eseguita alcuna pubblicazione.
+
 **Progetto:** [SecretTunnel](https://github.com/serioroberto490-cpu/SecretTunnel)  
 **Versione pronta:** `0.2.0`, build `2` — tag suggerito `v0.2.0`  
 **Cartella progetto:** `C:\OpenCode\tunnel`
@@ -19,7 +25,9 @@ Una release non ha un'opzione “privata” separata: eredita l'accesso della re
 
 ## 2. Aggiorna tu i sorgenti su GitHub
 
-Ci sono ancora modifiche locali della versione 0.2.0: il vecchio commit `main` non basta a rappresentare questa build.
+Il commit `22df800ccb1b075f8ccd30315fa3dcd7fa2417d4` contiene i sorgenti 0.2.0.
+Le eventuali modifiche successive 0.2.1 non devono essere usate come target della release 0.2.0.
+I passaggi di commit/push qui sotto sono indicazioni manuali per la versione che decidi di pubblicare, non un invito a mescolare versioni.
 
 Con **GitHub Desktop**, se lo utilizzi:
 
@@ -39,7 +47,7 @@ I binari si allegano alla release, **non si aggiungono al repository**.
 2. Premi **Draft a new release**, oppure apri:
    <https://github.com/serioroberto490-cpu/SecretTunnel/releases/new>.
 3. In **Choose a tag**, scrivi **`v0.2.0`** e scegli di creare il nuovo tag.
-4. Come **Target**, scegli il commit aggiornato al punto 2. Se scegli `main`, controlla che non contenga ulteriori modifiche applicative rispetto ai binari verificati.
+4. Come **Target** della 0.2.0, scegli il commit `22df800ccb1b075f8ccd30315fa3dcd7fa2417d4`. Se scegli `main`, controlla che punti ancora a quel commit, senza ulteriori modifiche applicative rispetto ai binari verificati.
 5. Titolo: **Tunnel v0.2.0 — build 2 (test privati)**.
 6. Copia il contenuto di `C:\OpenCode\tunnel\docs\releases\v0.2.0.md` nel campo delle note.
 7. Seleziona **This is a pre-release**, perché l'APK è debug e il collaudo sui dispositivi è ancora da completare.

@@ -2,10 +2,15 @@ package com.example.tunnel
 
 import android.app.Activity
 import android.content.Intent
+import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -20,12 +25,19 @@ class MainActivity : FlutterActivity() {
     private var dartReady = false
     private var exportResult: MethodChannel.Result? = null
     private var exportSource: String? = null
+    private var installPermissionResult: MethodChannel.Result? = null
+    private var installLaunchResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tunnel/files")
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "canInstallApk" -> result.success(canInstallApk())
+                "requestInstallPermission" -> requestInstallPermission(result)
+                "installApk" -> installApk(
+                    call.argument<String>("path"),
+                    call.argument<String>("name"), result)
                 "version" -> {
                     @Suppress("DEPRECATION")
                     val info = packageManager.getPackageInfo(packageName, 0)
@@ -71,8 +83,134 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun canInstallApk(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            packageManager.canRequestPackageInstalls()
+
+    @Suppress("DEPRECATION")
+    private fun requestInstallPermission(result: MethodChannel.Result) {
+        if (canInstallApk()) {
+            result.success(true)
+            return
+        }
+        if (installPermissionResult != null || installLaunchResult != null) {
+            result.error("install_busy", "Un’installazione è già in preparazione", null)
+            return
+        }
+        installPermissionResult = result
+        try {
+            startActivityForResult(Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            ), 4102)
+        } catch (error: Exception) {
+            installPermissionResult = null
+            result.error("install_settings",
+                "Impossibile aprire le autorizzazioni. Usa Impostazioni Android > " +
+                "Accesso speciale > Installa app sconosciute > Tunnel, oppure salva l’APK.",
+                null)
+        }
+    }
+
+    private fun installApk(path: String?, name: String?, result: MethodChannel.Result) {
+        if (installPermissionResult != null || installLaunchResult != null) {
+            result.error("install_busy", "Un’installazione è già in preparazione", null)
+            return
+        }
+        if (!canInstallApk()) {
+            result.error("install_permission",
+                "Tunnel non è autorizzato a richiedere installazioni da questa origine", null)
+            return
+        }
+        if (path == null || name == null || !name.endsWith(".apk", ignoreCase = true)) {
+            result.error("invalid_apk", "Il file selezionato non è un APK", null)
+            return
+        }
+        val source: File
+        try {
+            source = File(path).canonicalFile
+            val inbox = File(filesDir, "tunnel-v1/inbox").canonicalFile
+            require(source.isFile && source.parentFile == inbox) {
+                "Il file non è disponibile nella vaschetta di Tunnel"
+            }
+        } catch (error: Exception) {
+            result.error("missing_apk", error.message, null)
+            return
+        }
+        installLaunchResult = result
+        worker.execute {
+            val directory = File(cacheDir, "apk-install/${UUID.randomUUID()}")
+            try {
+                require(directory.mkdirs()) { "Impossibile preparare il file temporaneo" }
+                // Fixed internal filename: untrusted names never become paths.
+                val copy = File(directory, "pacchetto.apk")
+                source.inputStream().use { input ->
+                    copy.outputStream().use { output -> input.copyTo(output, 65536) }
+                }
+                runOnUiThread {
+                    if (installLaunchResult !== result || isFinishing || isDestroyed) {
+                        directory.deleteRecursively()
+                        return@runOnUiThread
+                    }
+                    try {
+                        if (!canInstallApk()) {
+                            throw SecurityException("Autorizzazione revocata. Riprova dalla vaschetta.")
+                        }
+                        val uri = FileProvider.getUriForFile(
+                            this, "$packageName.apkInstaller", copy)
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            clipData = ClipData.newRawUri("APK da Tunnel", uri)
+                        }
+                        startActivity(intent)
+                        // Reports only the launch, never a successful installation.
+                        result.success(null)
+                    } catch (error: ActivityNotFoundException) {
+                        directory.deleteRecursively()
+                        result.error("installer_missing",
+                            "Nessun installer disponibile. Salva l’APK e aprilo dal gestore file.",
+                            null)
+                    } catch (error: SecurityException) {
+                        directory.deleteRecursively()
+                        result.error("install_blocked",
+                            "Android ha bloccato la richiesta: controlla autorizzazioni o " +
+                            "restrizioni del dispositivo. Puoi anche salvare l’APK.", null)
+                    } catch (error: Exception) {
+                        directory.deleteRecursively()
+                        result.error("install_failed",
+                            "Impossibile aprire l’installer. Il file potrebbe non essere " +
+                            "compatibile o disponibile. Prova a salvarlo.", null)
+                    } finally {
+                        installLaunchResult = null
+                    }
+                }
+            } catch (error: Exception) {
+                directory.deleteRecursively()
+                runOnUiThread {
+                    if (installLaunchResult === result) {
+                        installLaunchResult = null
+                        result.error("install_prepare",
+                            "Preparazione APK non riuscita: controlla spazio libero e disponibilità del file.",
+                            null)
+                    }
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Old install copies are cache only. Keep recent files because another
+        // activity may still be reading them; never clean on an onResume event.
+        worker.execute {
+            val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
+            File(cacheDir, "apk-install").listFiles()?.forEach { directory ->
+                if (directory.isDirectory && directory.lastModified() < cutoff) {
+                    directory.deleteRecursively()
+                }
+            }
+        }
         if (savedInstanceState == null) acceptShare(intent)
     }
 
@@ -141,6 +279,12 @@ class MainActivity : FlutterActivity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 4102) {
+            val pendingResult = installPermissionResult
+            installPermissionResult = null
+            pendingResult?.success(canInstallApk())
+            return
+        }
         if (requestCode != 4101) return
         val result = exportResult ?: return
         val source = exportSource
@@ -174,6 +318,12 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        installPermissionResult?.error("install_closed",
+            "Autorizzazione interrotta. Torna alla vaschetta e premi di nuovo Installa.", null)
+        installPermissionResult = null
+        installLaunchResult?.error("install_closed",
+            "Preparazione interrotta. Torna alla vaschetta e premi di nuovo Installa.", null)
+        installLaunchResult = null
         exportResult?.error("closed", "Attività chiusa durante il salvataggio", null)
         exportResult = null
         worker.shutdown()

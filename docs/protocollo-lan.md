@@ -19,6 +19,32 @@ Non è un protocollo sottoposto ad audit esterno.
 
 Non sono richiesti account, certificati pubblici, porte aperte sul router o servizi Internet.
 
+### Associazione “Bussa” (0.3.0)
+
+1. Con la visibilità attiva, i dispositivi sconosciuti compaiono come porte “Da associare · Bussa”.
+2. Chi bussa apre una richiesta al certificato annunciato. Il destinatario accetta o rifiuta.
+3. Solo dopo l'accettazione, chi ha bussato vede il PIN monouso a sei cifre, da inserire sul destinatario.
+4. Il destinatario autentica il PIN con SRP-6a di PointyCastle: gruppo RFC 5054 a 3072 bit, SHA-256, sale casuale a 256 bit.
+5. Entrambi verificano le prove SRP. La relativa identità di protocollo comprende versione, richiesta casuale e impronte TLS di entrambi i dispositivi, in ordine.
+6. Dalla chiave SRP vengono derivati con HMAC-SHA256 due token distinti per le due direzioni. Le impronte diventano fidate solo dopo la verifica.
+
+Il PIN e il verificatore SRP non vengono trasmessi; PIN, verificatore, prove e sessione non vengono salvati su disco.
+Le operazioni SRP più pesanti avvengono fuori dall'isolate dell'interfaccia.
+Tutte le chiamate sono HTTPS vincolate all'impronta: prima dell'associazione questa è ancora **non fidata**;
+la fiducia deriva dal PIN comunicato tra i propri dispositivi e dalla verifica SRP, non dall'annuncio o dal nome.
+Non sostituisce un audit crittografico indipendente, che non è stato effettuato.
+
+Limiti: una richiesta attiva per dispositivo, almeno 30 secondi tra nuove richieste ricevute,
+massimo tre challenge/prove per bussata, scadenza entro due minuti.
+Un'interruzione nella risposta finale consente un nuovo tentativo esplicito della stessa prova entro la scadenza,
+finché la sessione non viene chiusa. Un'interruzione dopo che un lato ha già salvato l'associazione può lasciare
+un'associazione unilaterale: se non recuperabile, revocarla prima di riprovare o usare QR/invito.
+Nessun invio di file viene autorizzato dal semplice consenso alla bussata.
+
+“Rendimi visibile ai nuovi dispositivi” è attivo inizialmente e viene conservato nelle impostazioni.
+Disattivarlo annulla le bussate e nasconde il nome nei broadcast, senza interrompere le associazioni già autorizzate.
+Non è una modalità invisibile: impronta e porta continuano a essere annunciate per ritrovare i dispositivi associati.
+
 ## Trasporto
 
 HTTPS con certificato vincolato all'impronta associata e nessun redirect/proxy.
@@ -28,6 +54,7 @@ Porta TCP preferita: **45872**. Se occupata, viene scelta una porta libera, visi
 Endpoint:
 
 - `POST /v1/pair`: associazione tramite invito.
+- `POST /v1/knock/{request,status,cancel,challenge,proof}`: consenso e autenticazione SRP della bussata; nessun accesso ai file.
 - `GET /v1/status`: stato/nome del dispositivo; richiede autorizzazione.
 - `GET /v1/receipt/{id}`: ricevuta di un invio precedente; richiede autorizzazione.
 - `POST /v1/file/{id}`: corpo binario in streaming; richiede autorizzazione.
@@ -41,8 +68,10 @@ Nomi remoti non sono mai usati come percorsi interni. Non si eseguono file autom
 ## Scoperta
 
 La prima versione usa **broadcast UDP IPv4 sulla porta 45871**, non mDNS.
-Ogni 8 secondi annuncia soltanto protocollo, impronta e porta.
+Ogni 8 secondi annuncia protocollo, impronta e porta; con visibilità attiva aggiunge nome e supporto “Bussa”.
 Un annuncio non autorizza né autentica: per aggiornare l'indirizzo di un dispositivo già associato occorre una verifica TLS autenticata.
+I dispositivi sconosciuti sono elencati separatamente, senza token né permessi; massimo 64 candidati, rimossi dopo circa 24 secondi senza annunci.
+Versioni precedenti continuano a usare QR/inviti e non compaiono come nuove porte “Bussa”.
 
 Anche gli ultimi indirizzi noti vengono verificati periodicamente. Lo stato offline scatta dopo circa 24 secondi senza una verifica riuscita.
 Le verifiche di presenza non reinviano file.

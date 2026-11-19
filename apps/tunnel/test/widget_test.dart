@@ -6,8 +6,89 @@ import 'package:tunnel/app.dart';
 import 'package:tunnel/core/identity.dart';
 import 'package:tunnel/core/models.dart';
 import 'package:tunnel/core/tunnel_service.dart';
+import 'package:tunnel/core/knock_pairing.dart';
+import 'package:tunnel/ui/bathroom_door.dart';
+import 'package:tunnel/ui/knock_panel.dart';
+import 'package:tunnel/platform/app_metadata.dart';
 
 void main() {
+  testWidgets('Una porta da associare offre Bussa, non seleziona destinatari', (
+    tester,
+  ) async {
+    var knocks = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BathroomDoor.unpaired(
+            deviceName: 'Bagno nuovo',
+            available: true,
+            onTap: () => knocks++,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Da associare · Bussa'), findsOneWidget);
+    await tester.tap(find.text('Bagno nuovo'));
+    expect(knocks, 1);
+  });
+
+  testWidgets('Il destinatario accetta prima di poter inserire il codice', (
+    tester,
+  ) async {
+    final peers = <Peer>[];
+    final pairing = KnockPairing(
+      localId: () => 'b' * 64,
+      localName: () => 'Bagno B',
+      localPort: () => 45872,
+      enabled: () => true,
+      trust: (peer) async {
+        peers.add(peer);
+      },
+      transport: ({
+        required host,
+        required atPort,
+        required fingerprint,
+        required path,
+        body,
+        token,
+      }) async => {},
+    );
+    addTearDown(pairing.dispose);
+    await pairing.handle('/v1/knock/request', {
+      'request': randomToken(),
+      'id': 'a' * 64,
+      'name': 'Bagno A',
+      'port': 45872,
+    }, '127.0.0.1');
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: pairing,
+            builder: (context, child) => SingleChildScrollView(
+              child: KnockPanel(pairing: pairing, run: (action) => action()),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Bagno A bussa al tuo Bagno'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.text('Accetta'));
+    await tester.pump();
+    expect(find.text('Codice a sei cifre'), findsOneWidget);
+    expect(peers, isEmpty);
+    await tester.tap(find.text('Annulla'));
+    await tester.pump();
+    expect(find.byType(TextField), findsNothing);
+    expect(peers, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   TunnelService fixture() {
     final service = TunnelService(
       root: Directory.systemTemp,
@@ -97,6 +178,12 @@ void main() {
       expect(signatureBounds.center.dx, closeTo(195, 1));
       final text = tester.widget<Text>(signature);
       expect(text.style!.fontSize, 11);
+      final version = find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text(AppMetadata.label),
+      );
+      expect(version, findsOneWidget);
+      expect(tester.widget<Text>(version).style!.fontSize, 11);
       expect(tester.takeException(), isNull);
     }
   });

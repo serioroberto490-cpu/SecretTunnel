@@ -1,6 +1,8 @@
 # Tunnel — prima implementazione funzionale
 
-Versione 0.2.0, build 2. Unica fonte della versione: `pubspec.yaml`.
+Sorgenti versione 0.2.1, build 3. Unica fonte della versione: `pubspec.yaml`.
+APK Android 0.2.1+3 compilato e verificato, disponibile in `artifacts/Tunnel-0.2.1-build3-android-debug.apk`.
+Build Windows e release già confezionata restano 0.2.0+2.
 
 Flutter 3.50+ / Dart 3.14+, Android e Windows.
 
@@ -73,6 +75,12 @@ L'avvio automatico è disabilitato finché non viene attivato nelle impostazioni
 Se si sposta la cartella della build, disattivare e riattivare l'opzione per aggiornare il percorso.
 
 ## Android
+
+Dalla 0.2.1 è implementato nei sorgenti il pulsante “Installa” per gli APK nella vaschetta.
+Chiede consenso, verifica l'autorizzazione per Tunnel come origine, apre le impostazioni Android se necessario e ricontrolla il permesso al ritorno.
+Un FileProvider dedicato concede all'installer la lettura temporanea della sola copia APK preparata nella cache.
+Non vengono avviate installazioni alla ricezione del file né dichiarati successi prima della conferma Android.
+Vedere [il flusso e le verifiche](../../docs/installazione-apk.md).
 
 Tenere l'app aperta per ricevere; non è previsto un servizio permanente in background.
 La fotocamera serve soltanto alla scansione esplicita del QR.
