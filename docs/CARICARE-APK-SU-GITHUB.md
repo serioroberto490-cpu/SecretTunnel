@@ -1,138 +1,130 @@
-# Caricare manualmente APK e setup Windows su GitHub
+# Pubblicare manualmente Tunnel v0.3.0 su GitHub
 
-> **Aggiornamento sorgenti:** il codice locale ora è **0.2.1+3**, con APK debug compilato e verificato in `artifacts/Tunnel-0.2.1-build3-android-debug.apk`.
-> Gli allegati già verificati sotto `dist/releases/v0.2.0/` restano **0.2.0+2**.
-> Per pubblicare questi ultimi, selezionare il commit della 0.2.0
-> `22df800ccb1b075f8ccd30315fa3dcd7fa2417d4`, non un commit con le nuove modifiche 0.2.1.
-> Per pubblicare la 0.2.1 occorre preparare nuovi allegati/note dedicati e scegliere il relativo commit, senza sostituire la 0.2.0. Non è stata eseguita alcuna pubblicazione.
+- **Repository:** <https://github.com/serioroberto490-cpu/SecretTunnel>
+- **Versione:** `0.3.0+4` — tag da creare manualmente: **`v0.3.0`**
+- **Titolo:** **Tunnel v0.3.0 — build 4 (test privati)**
+- **Note da copiare:** [`docs/releases/v0.3.0.md`](releases/v0.3.0.md)
+- **Allegati:** `C:\OpenCode\tunnel\dist\releases\v0.3.0\`
 
-**Progetto:** [SecretTunnel](https://github.com/serioroberto490-cpu/SecretTunnel)  
-**Versione pronta:** `0.2.0`, build `2` — tag suggerito `v0.2.0`  
-**Cartella progetto:** `C:\OpenCode\tunnel`
+I pacchetti sono già compilati e verificati. **Non ricompilare, rifirmare o cambiare
+versione** per pubblicarli. Questa preparazione non esegue commit, push, tag,
+upload, GitHub Actions o modifiche alla visibilità.
 
-Non servono GitHub Actions. Le compilazioni restano sul tuo PC.
-Per questa versione APK e installer esistono già: **non ricompilarli e non rifirmarli**.
-Se cambi i sorgenti applicativi, fermati: serviranno una nuova build locale e una nuova verifica prima della pubblicazione.
+## 1. Controlla la privacy
 
-## 1. Controlla che la repo sia privata
+1. Accedi a GitHub con l'account autorizzato e apri il repository.
+2. Verifica il badge **Private**. Se manca, fermati prima di caricare allegati.
+3. Non rendere pubblico il repository per facilitare i download: usa account/collaboratori autorizzati.
 
-1. Accedi a GitHub e apri <https://github.com/serioroberto490-cpu/SecretTunnel>.
-2. Controlla che accanto al nome compaia **Private**.
-3. Se non compare, fermati prima di caricare i file. Non cambiare la visibilità per facilitare i download.
+Una release eredita la visibilità del repository: non ha un interruttore “privata”
+separato. Un 404 anonimo non dimostra la privacy; serve la verifica con il tuo account.
 
-La verifica anonima fatta durante la preparazione restituisce 404; senza accesso autenticato non è possibile confermare qui la visibilità.
-Una release non ha un'opzione “privata” separata: eredita l'accesso della repo.
+## 2. Commit e push: li fai tu
 
-## 2. Aggiorna tu i sorgenti su GitHub
+Apri `C:\OpenCode\tunnel` nel tuo client Git.
 
-Il commit `22df800ccb1b075f8ccd30315fa3dcd7fa2417d4` contiene i sorgenti 0.2.0.
-Le eventuali modifiche successive 0.2.1 non devono essere usate come target della release 0.2.0.
-I passaggi di commit/push qui sotto sono indicazioni manuali per la versione che decidi di pubblicare, non un invito a mescolare versioni.
+1. Controlla e includi le modifiche di documentazione, comprese le nuove note
+   `docs/releases/v0.3.0.md`. I sorgenti devono indicare `version: 0.3.0+4`.
+2. **Non includere** `artifacts/`, `dist/`, `test-pc/`, build, chiavi,
+   credenziali, file ricevuti o directory di dati dell'app. Sono esclusi da Git;
+   non usare “force add” per i binari.
+3. Crea il commit, ad esempio **`Prepara release v0.3.0 build 4`**.
+4. Esegui tu il push su `main` e annota l'hash del commit che compare su GitHub.
 
-Con **GitHub Desktop**, se lo utilizzi:
+### Attenzione al nome del commit precedente
 
-1. Apri la repository locale `C:\OpenCode\tunnel`.
-2. In **Changes**, controlla sorgenti e documentazione, incluse le nuove cartelle `installer` e `docs/releases`.
-3. Controlla che **non** siano selezionati APK, setup, checksum, chiavi, password, `.env`, dati ricevuti, `dist`, `artifacts` o `test-pc`.
-4. Quando decidi di procedere, crea tu il commit, ad esempio `Prepara Tunnel 0.2.0 build 2`.
-5. Premi **Push origin** e controlla sul sito che il commit sia presente su `main`.
+All'inizio di questa preparazione il commit locale era
+`e51bc21ad09bca6f631a713eb9193727223f39b4`, con messaggio **`V0.2.1`**,
+ma conteneva già `pubspec.yaml` **0.3.0+4**, “Bussa” e gli aggiornamenti del setup/UI.
+Il titolo del commit non determina la versione dell'app.
 
-Puoi usare il tuo normale client Git al posto di GitHub Desktop.
-Non creare GitHub Actions. Questa procedura non ha eseguito commit, push o tag.
-I binari si allegano alla release, **non si aggiungono al repository**.
+Il nuovo commit di sola documentazione può essere il target della release,
+purché contenga quegli stessi sorgenti applicativi e di build.
+Non selezionare il vecchio commit 0.2.0 e non affidarti al solo nome “V0.2.1”.
+Se modifichi Dart, Android, Windows, dipendenze, asset o script del setup dopo le build,
+fermati: gli allegati attuali non devono essere presentati come compilati da quei nuovi sorgenti.
 
-## 3. Apri la nuova release dal sito
+## 3. Crea la release dal sito
 
-1. Vai a <https://github.com/serioroberto490-cpu/SecretTunnel/releases>.
-2. Premi **Draft a new release**, oppure apri:
-   <https://github.com/serioroberto490-cpu/SecretTunnel/releases/new>.
-3. In **Choose a tag**, scrivi **`v0.2.0`** e scegli di creare il nuovo tag.
-4. Come **Target** della 0.2.0, scegli il commit `22df800ccb1b075f8ccd30315fa3dcd7fa2417d4`. Se scegli `main`, controlla che punti ancora a quel commit, senza ulteriori modifiche applicative rispetto ai binari verificati.
-5. Titolo: **Tunnel v0.2.0 — build 2 (test privati)**.
-6. Copia il contenuto di `C:\OpenCode\tunnel\docs\releases\v0.2.0.md` nel campo delle note.
-7. Seleziona **This is a pre-release**, perché l'APK è debug e il collaudo sui dispositivi è ancora da completare.
+1. Apri <https://github.com/serioroberto490-cpu/SecretTunnel/releases/new>.
+2. In **Choose a tag**, scrivi **`v0.3.0`** e scegli la creazione del nuovo tag.
+3. In **Target**, seleziona il commit appena pushato. Se usi `main`, controlla
+   che punti proprio a quel commit e non a successive modifiche applicative.
+4. Titolo: **Tunnel v0.3.0 — build 4 (test privati)**.
+5. Copia nel campo delle note il contenuto di `docs/releases/v0.3.0.md`.
+6. Seleziona **This is a pre-release**: APK debug e collaudo fisico non completato.
 
-Se il tag o la release `v0.2.0` esistono già, **non sovrascriverli**: fermati e verifica quale versione usare.
-Il sito può creare il tag quando completi la pubblicazione: quella sarà una tua operazione manuale.
+Se tag o release `v0.3.0` esistono già, **non sovrascriverli**: fermati e verifica.
+La creazione del tag sul sito è una tua operazione manuale, non è stata già eseguita.
 
-## 4. Allega i file
+## 4. Allega i pacchetti, non i sorgenti o i dati dell'app
 
-Apri in Esplora file:
-
-```text
-C:\OpenCode\tunnel\dist\releases\v0.2.0
-```
-
-Trascina nel riquadro degli allegati della release questi **quattro file**:
+Da `C:\OpenCode\tunnel\dist\releases\v0.3.0\` carica:
 
 ```text
-Tunnel-0.2.0-build2-android-debug.apk
-Tunnel-0.2.0-build2-android-debug.apk.sha256
-Tunnel-Setup-0.2.0-build2-x64.exe
-Tunnel-Setup-0.2.0-build2-x64.exe.sha256
+Tunnel-0.3.0-build4-android-debug.apk
+Tunnel-0.3.0-build4-android-debug.apk.sha256
+Tunnel-Setup-0.3.0-build4-x64.exe
+Tunnel-Setup-0.3.0-build4-x64.exe.sha256
+SHA256SUMS-0.3.0-build4.txt
 ```
 
-Facoltativamente allega:
+Facoltativi, se vuoi offrire anche Windows portatile e i report:
 
 ```text
-Tunnel-0.2.0-build2-android-debug.permissions.txt
-verifica-v0.2.0.txt
+Tunnel-0.3.0-build4-windows-x64.zip
+Tunnel-0.3.0-build4-windows-x64.zip.sha256
+Tunnel-0.3.0-build4-android-debug.permissions.txt
+verifica-v0.3.0.txt
 ```
 
-Non allegare keystore, chiavi, password, directory dell'app o dati personali.
-Non caricare l'intera cartella del progetto.
+Il file SHA256SUMS elenca tutti e tre i pacchetti, anche se scegli di non allegare lo ZIP.
+La copia `NOTE-RELEASE-v0.3.0.md` nella cartella è una comodità per il copia/incolla:
+non è necessario allegarla. Non caricare l'intera cartella progetto,
+keystore, certificati privati, profili utente o contenuti della vaschetta.
 
-## 5. Verifica e pubblica quando vuoi tu
+## 5. Ultimo controllo e pubblicazione manuale
 
-1. Attendi il completamento di tutti gli allegati.
-2. Controlla versione, nomi, note e badge **Private**.
-3. Puoi prima scegliere **Save draft**.
-4. Quando sei pronto, premi **Publish release**.
+- Badge **Private**, versione **0.3.0**, build **4**, tag **v0.3.0** e target corretti.
+- Upload completati; nomi e checksum uguali a quelli nelle note.
+- **Pre-release** attivo. Setup Windows non firmato e APK debug dichiarati.
+- Puoi scegliere **Save draft** e verificare prima di premere **Publish release**.
 
-Il link della versione, **solo dopo la pubblicazione**, sarà:
+Il link sarà disponibile **solo dopo la tua pubblicazione**:
 
-<https://github.com/serioroberto490-cpu/SecretTunnel/releases/tag/v0.2.0>
+<https://github.com/serioroberto490-cpu/SecretTunnel/releases/tag/v0.3.0>
 
-L'APK debug non è una build di produzione. Il setup Windows non è firmato digitalmente.
-Non è stata effettuata alcuna pubblicazione automatica.
+## 6. Download e aggiornamento sui dispositivi
 
-## 6. Scarica e installa dal telefono Android
+Accedi alla release da un account autorizzato anche sul telefono.
+Scarica l'APK o il setup dagli **Assets**, non **Source code (zip)**.
 
-1. Nel browser del telefono accedi a GitHub con il tuo account autorizzato alla repo privata.
-2. Apri il link della release sopra e poi **Assets**.
-3. Tocca **`Tunnel-0.2.0-build2-android-debug.apk`**.
-4. Non scegliere **Source code (zip)**: contiene i sorgenti, non l'app installabile.
-5. Apri l'APK scaricato. Se Android lo chiede, autorizza quel browser/gestore file a installare app da questa origine.
-6. Completa l'installazione e apri Tunnel. Puoi poi revocare il permesso di installazione da quell'origine.
-7. In **Impostazioni**, controlla **Versione 0.2.0+2**; tieni l'app aperta per ricevere e associala ai PC.
+- **Android:** installa l'APK come aggiornamento, senza disinstallare.
+  La firma originale è mantenuta. In caso di conflitto di firma o blocco Android,
+  fermati: non aggirare le protezioni e non cancellare l'app alla cieca.
+- **Windows:** chiudi Tunnel con **icona → Esci** e avvia il setup sulla stessa
+  installazione. La X da sola lascia Tunnel in background.
+- Controlla **0.3.0+4** sotto TUNNEL o nelle Impostazioni.
+- Per “Bussa” servono entrambi i dispositivi aggiornati e sulla stessa LAN.
+  Le associazioni esistenti restano valide; non è necessario rifarle.
 
-Per aggiornare una copia esistente, Android richiede una firma compatibile.
-Se segnala un conflitto di firma, **non disinstallare alla cieca**: rischi di perdere associazioni e vaschetta.
-Questa build mantiene la firma debug originale del PC; non è stata introdotta una nuova chiave.
-Non disattivare le protezioni del telefono: se un avviso blocca l'installazione, fermati e verifica origine e integrità.
+Procedura di prova e limiti sono nelle [note di versione](releases/v0.3.0.md).
 
-Una repo privata richiede login anche sul telefono. Non usare token dentro URL o link pubblici per aggirare l'accesso.
+## Controllare un download senza ricompilare
 
-## 7. Scarica e installa sugli altri PC
-
-Accedi alla stessa release da un account autorizzato, scarica
-**`Tunnel-Setup-0.2.0-build2-x64.exe`** ed eseguilo.
-Il setup è per utente e include i runtime; collegamento Desktop e avvio con Windows sono facoltativi.
-Windows può mostrare un avviso perché il setup non è firmato. Verifica prima che provenga dalla tua release privata.
-Per ricevere dopo la X, l'app rimane nell'area di notifica; **Esci** dal suo menu la termina.
-
-## Controllo SHA-256 facoltativo
-
-Senza modificare o compilare nulla, in PowerShell:
+In PowerShell, nella cartella dei download:
 
 ```powershell
-Set-Location C:\OpenCode\tunnel\dist\releases\v0.2.0
-Get-FileHash .\Tunnel-0.2.0-build2-android-debug.apk -Algorithm SHA256
-Get-Content .\Tunnel-0.2.0-build2-android-debug.apk.sha256
-Get-FileHash .\Tunnel-Setup-0.2.0-build2-x64.exe -Algorithm SHA256
-Get-Content .\Tunnel-Setup-0.2.0-build2-x64.exe.sha256
+Get-FileHash .\Tunnel-0.3.0-build4-android-debug.apk -Algorithm SHA256
+Get-Content .\Tunnel-0.3.0-build4-android-debug.apk.sha256
+Get-FileHash .\Tunnel-Setup-0.3.0-build4-x64.exe -Algorithm SHA256
+Get-Content .\Tunnel-Setup-0.3.0-build4-x64.exe.sha256
 ```
 
-Il valore calcolato deve coincidere con quello nel rispettivo `.sha256`.
-Puoi fare lo stesso controllo sui file riscaricati dalla release.
-I checksum controllano l'integrità, ma non sostituiscono una firma digitale o la verifica dell'account da cui scarichi.
+Confronta l'hash completo; ripeti anche sullo ZIP se lo scarichi.
+Il checksum controlla l'integrità, non certifica da solo l'origine.
+
+## Versioni precedenti
+
+`dist/releases/v0.2.0/` e [le note 0.2.0](releases/v0.2.0.md) restano separate.
+Non sostituire i loro allegati con quelli 0.3.0 e non riutilizzare il tag `v0.2.0`.

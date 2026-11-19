@@ -1,8 +1,10 @@
 # Tunnel — prima implementazione funzionale
 
-Sorgenti versione 0.2.1, build 3. Unica fonte della versione: `pubspec.yaml`.
-APK Android 0.2.1+3 compilato e verificato, disponibile in `artifacts/Tunnel-0.2.1-build3-android-debug.apk`.
-Build Windows e release già confezionata restano 0.2.0+2.
+Versione 0.3.0, build 4. Unica fonte della versione: `pubspec.yaml`.
+APK Android debug, setup Windows e ZIP portatile compilati e verificati.
+Distribuzione privata: [note della versione](../../docs/releases/v0.3.0.md)
+e [procedura manuale GitHub](../../docs/CARICARE-APK-SU-GITHUB.md).
+La versione compare nell'intestazione e nelle Impostazioni.
 
 Flutter 3.50+ / Dart 3.14+, Android e Windows.
 
@@ -10,7 +12,9 @@ Flutter 3.50+ / Dart 3.14+, Android e Windows.
 
 - Nome del “Bagno” e associazioni persistenti nel secure storage.
 - Inviti QR e testo, monouso e validi 5 minuti; scanner QR su Android.
-- Scoperta IPv4 dei dispositivi già associati e verifica di disponibilità.
+- Scoperta IPv4 dei dispositivi già associati e delle nuove porte “Da associare · Bussa”.
+- Bussata con consenso, PIN mostrato a chi bussa e inserito dal destinatario; SRP-6a, scadenza entro due minuti e massimo tre tentativi.
+- Visibilità ai nuovi dispositivi configurabile; il nome LAN non prova l'identità.
 - Invio a destinatari selezionati o a tutti quelli disponibili.
 - Trasferimento HTTPS con certificato verificato tramite impronta e autorizzazione.
 - Streaming, SHA-256, progressi, coda persistente e nuovo tentativo manuale.
@@ -23,8 +27,10 @@ Flutter 3.50+ / Dart 3.14+, Android e Windows.
 - Istanza singola Windows e icona del gabinetto stilizzato.
 - Nessun suono; grafica blu senza animazioni decorative.
 
-Verificati 9 test unit/widget e un test nativo Windows di ricezione a finestra nascosta, analisi statica, build Windows release e APK Android debug.
-Resta da effettuare la prova tra dispositivi fisici. Non confondere vecchie build dimostrative con questa implementazione.
+Verificati 27 test unit/widget, analisi statica, build Windows release e APK Android debug.
+Pulizia del setup verificata con due casi isolati. Il test nativo di ricezione a finestra
+nascosta si riferisce alla 0.2.0, non è stato rieseguito per questa versione.
+Resta da effettuare la prova tra dispositivi fisici.
 
 ## Sviluppo
 
@@ -55,13 +61,16 @@ Il pacchetto APK debug non è una release firmata per distribuzione pubblica.
 2. Su Windows autorizzare Tunnel nel firewall soltanto per la rete privata.
 3. Aprire Tunnel su entrambi i dispositivi.
 4. Impostazioni → nome del “Bagno”.
-5. Su un dispositivo: “Mostra invito”; scegliere l'indirizzo della rete condivisa se ce ne sono più di uno.
-6. Sull'altro: “Scansiona QR” (Android) oppure “Incolla invito”.
+5. Abilitare “Rendimi visibile ai nuovi dispositivi”; nel corridoio di un dispositivo selezionare la nuova porta e premere “Bussa”.
+6. Sull'altro dispositivo premere “Accetta” e inserire il codice mostrato **a chi ha bussato**.
 7. Selezionare la porta del dispositivo disponibile, aggiungere un piccolo file e inviare.
 8. Sul destinatario verificare la vaschetta, salvarne una copia e provare “Pulisci”.
 
 Se il destinatario non è disponibile, non viene selezionato da “Tutti”.
 Se scompare durante l'invio, il tentativo termina con avviso; non ci sono nuovi tentativi automatici.
+In alternativa usare “Mostra invito” e “Scansiona QR” (Android) o “Incolla invito”.
+Se ci sono più indirizzi, scegliere quello della rete condivisa.
+Versioni precedenti non offrono “Bussa”: per provarlo aggiornare entrambi i dispositivi.
 
 ## Windows
 

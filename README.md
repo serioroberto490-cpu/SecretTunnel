@@ -1,10 +1,13 @@
 # Tunnel
 
-**Versione dei sorgenti: 0.2.1 — build 3. APK Android debug compilato e verificato.**
-Fonte ufficiale: `apps/tunnel/pubspec.yaml` (`version: 0.2.1+3`).
-L'installer Windows e la release già preparata in `dist/releases/v0.2.0/` rimangono **0.2.0 — build 2**.
-Il nuovo APK Android è `artifacts/Tunnel-0.2.1-build3-android-debug.apk`, con relativo `.sha256`.
-L'app mostra i metadati di build nelle Impostazioni. Prima di distribuire una nuova build, aggiornare versione/build nel pubspec e ricompilare.
+**Versione corrente: 0.3.0 — build 4, per test privati.**
+Fonte ufficiale: `apps/tunnel/pubspec.yaml` (`version: 0.3.0+4`).
+APK Android debug, setup Windows e ZIP portatile sono compilati e verificati.
+Allegati pronti in `dist/releases/v0.3.0/`, esclusa da Git; le versioni precedenti restano separate.
+La versione è visibile sotto il titolo **TUNNEL** e nelle Impostazioni.
+
+- [Novità, installazione e prova della 0.3.0](docs/releases/v0.3.0.md)
+- [Pubblicazione manuale della pre-release privata](docs/CARICARE-APK-SU-GITHUB.md)
 
 Applicazione per scambiare manualmente file e foto tra Android e PC Windows sulla stessa rete locale.
 
@@ -18,15 +21,18 @@ Si scelgono i destinatari, si aggiungono i file e si aziona lo sciacquone. I fil
 
 ## Stato
 
-Prima implementazione funzionale in `apps/tunnel/`: associazione, rete LAN, trasferimenti cifrati, coda e vaschetta persistenti.
-Verificati 9 test unit/widget e un test nativo Windows di ricezione a finestra nascosta, analisi statica e build Windows release/Android debug.
-Queste build e il test Windows si riferiscono alla versione 0.2.0. La 0.2.1 aggiunge il flusso Android “Installa” dalla vaschetta.
-Sulla 0.2.1: analisi statica senza problemi, 17 test unit/widget superati e compilazione APK debug riuscita dopo conferma dell'utente. Firma Android originale e nuovo permesso verificati; prova sul telefono ancora da effettuare.
-Pacchetti locali disponibili in `artifacts/`. Resta la prova tra dispositivi fisici; le build precedenti erano solo dimostrative.
+Implementazione funzionale in `apps/tunnel/`: associazione QR/invito o **Bussa** con codice,
+rete LAN, trasferimenti cifrati, coda e vaschetta persistenti.
+Sulla 0.3.0: analisi statica senza problemi e **27 test unit/widget superati**,
+inclusi pairing SRP, trasferimenti HTTPS bidirezionali in loopback e interfaccia.
+Due prove isolate verificano la pulizia mirata del setup con inventario e fallback legacy.
+Firma Android originale conservata; APK debug e setup Windows non firmato restano destinati a test privati.
+Il test nativo Windows di ricezione dopo la X è stato superato sulla 0.2.0, non rieseguito sulla 0.3.0.
+Restano il collaudo Android/PC fisici e l'aggiornamento completo su un PC già configurato.
 Consultare [il README applicativo](apps/tunnel/README.md) per preparazione e prima prova.
 
 La tecnologia scelta è **Flutter con Dart**, con una sola applicazione per Android e Windows.
-Prima dell'implementazione completa un prototipo verificherà consumi, distribuzione e integrazioni native.
+Consumi e integrazioni native richiedono ancora misurazioni e prove sui dispositivi.
 
 ## Struttura
 
@@ -74,12 +80,14 @@ Con Inno Setup 6 installato:
 .\scripts\update-test-pc.ps1
 ```
 
-L'ultimo installer compilato per utente è `artifacts/Tunnel-Setup-0.2.0-build2-x64.exe`.
+L'ultimo installer compilato per utente è `artifacts/Tunnel-Setup-0.3.0-build4-x64.exe`.
 Include i runtime Microsoft app-local, menu Start, collegamento Desktop e avvio automatico facoltativi.
 Non richiede normalmente elevazione e non scarica risorse durante l'installazione.
 Associazione dei dispositivi e consenso firewall per la rete privata restano espliciti.
 Il pacchetto non è firmato digitalmente: Windows può mostrare avvisi di attendibilità.
 Disinstallazione e aggiornamento non eliminano vaschetta o identità in Application Support.
+Gli aggiornamenti sovrascrivono i componenti correnti e rimuovono quelli obsoleti
+inventariati, senza cancellare file personali o copie esportate.
 
 Per verificare anche la ricezione dopo la X:
 
@@ -89,5 +97,8 @@ Per verificare anche la ricezione dopo la X:
 
 ## GitHub
 
-La cartella è predisposta per un futuro repository. Non sono stati creati repository remoti né pubblicati file.
+Repository: [SecretTunnel](https://github.com/serioroberto490-cpu/SecretTunnel).
+Distribuzione prevista soltanto da repository **privata**, da verificare con il proprio account.
+Commit, push, tag e pubblicazione della release sono manuali; nessuna GitHub Action.
+I binari si allegano alla release, non si committano nel repository.
 La licenza di distribuzione è ancora da scegliere.

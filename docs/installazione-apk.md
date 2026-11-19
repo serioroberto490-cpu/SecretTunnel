@@ -2,9 +2,9 @@
 
 ## Stato
 
-Implementata e compilata nell'APK Android debug **0.2.1+3** dopo conferma dell'utente.
+Introdotta nell'APK Android debug **0.2.1+3** e inclusa nella versione corrente **0.3.0+4**.
 Le build e gli allegati della 0.2.0 restano invariati e non includono questa funzione.
-Nuovo file: `artifacts/Tunnel-0.2.1-build3-android-debug.apk`, con checksum `.apk.sha256`.
+File corrente: `dist/releases/v0.3.0/Tunnel-0.3.0-build4-android-debug.apk`, con checksum `.apk.sha256`.
 Firma v2 verificata con lo stesso certificato della 0.2.0 e permesso REQUEST_INSTALL_PACKAGES presente nel manifest compilato.
 Nessuna chiave sostituita e nessuna release precedente sovrascritta.
 Per passare dalla 0.2.0, installare questo primo aggiornamento dal gestore file senza disinstallare Tunnel; poi provare “Installa” sugli APK ricevuti nella vaschetta.
@@ -48,7 +48,8 @@ I nomi delle schermate possono variare secondo il produttore del telefono.
 ## Verifiche
 
 I test Dart simulano il canale Android per consenso, rifiuto, nuova verifica dei permessi, errori e richieste concorrenti.
-Analisi statica senza problemi e **17 test unit/widget superati**, di cui 8 dedicati al flusso di installazione.
+Sulla 0.2.1: analisi statica senza problemi e **17 test unit/widget superati**, di cui 8 dedicati al flusso di installazione.
+Sulla 0.3.0: **27 test unit/widget superati** complessivi; gli 8 test del flusso APK restano inclusi.
 La successiva compilazione APK ha verificato anche il codice Kotlin e le risorse Android; i test con canale simulato non sostituiscono la prova sul telefono.
 
 Da verificare sul telefono:
