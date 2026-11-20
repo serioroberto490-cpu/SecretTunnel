@@ -33,6 +33,7 @@ class _BootstrapState extends State<_Bootstrap> {
     try {
       await service.initialize();
       await AppMetadata.load();
+      if (Platform.isAndroid) await service.audio.resetOrphanOnBoot();
       if (Platform.isWindows) {
         try {
           await DesktopIntegration.instance.initialize(service);

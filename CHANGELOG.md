@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.1 — build 6 (pre-release sperimentale)
+
+- Setup: opzione facoltativa per installare/aggiornare Tunnel Audio VST3 nel percorso standard dell'utente o in una cartella scelta.
+- Percorso e selezione ricordati dai setup successivi; bundle Release completo e licenze inclusi.
+- Controllo del plugin in uso prima dell'installazione, senza chiudere REAPER automaticamente.
+- Deselezionare il plugin non lo rimuove; disinstallazione mirata senza eliminare file estranei.
+- Nuovi pacchetti separati dalla 0.4.0; firma Android originale conservata.
+
+## 0.4.0 — build 5 (pre-release sperimentale)
+
+- Prima tranche del check mix: core PCM stereo, bridge Windows e plugin VST3 sperimentale.
+- Percorso locale REAPER trasparente; nessuna operazione bloccante nel callback audio.
+- Priorità ai file per coppia di dispositivi, senza interrompere invii già partiti o ritentarli automaticamente.
+- Disegni iniziali della scena ricevitore e sequenza breve nel plugin.
+- Collegati trasporto UDP AES-256-GCM, controllo di sessione su TLS autenticato e chiavi effimere.
+- Player Android PCM 48 kHz stereo con jitter buffer, ricampionamento adattivo e servizio media a schermo spento.
+- Comandi Ascolta/Stop, notifica silenziosa, gestione audio focus e risorse CPU/Wi-Fi solo durante l'ascolto.
+- Pacchetti di prova: APK debug con firma originale, setup Windows, ZIP portatile e VST3 Release con licenze SDK.
+- Prototipo ancora da collaudare su REAPER/Android fisici; nessuna pubblicazione automatica.
+
 ## 0.3.0 — build 4
 
 - Scoperta dei Bagni non associati sulla LAN e porte “Da associare · Bussa”.

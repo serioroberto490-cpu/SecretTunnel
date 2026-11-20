@@ -1,6 +1,8 @@
 package com.example.tunnel
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -27,9 +29,45 @@ class MainActivity : FlutterActivity() {
     private var exportSource: String? = null
     private var installPermissionResult: MethodChannel.Result? = null
     private var installLaunchResult: MethodChannel.Result? = null
+    private var mixPermissionResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tunnel/mix")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "prepare" -> {
+                            if (mixPermissionResult != null) {
+                                result.error("mix_busy", "Autorizzazione audio già in corso", null)
+                            } else if (Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                                PackageManager.PERMISSION_GRANTED) {
+                                mixPermissionResult = result
+                                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4103)
+                            } else prepareMix(result)
+                        }
+                        "configure" -> {
+                            MixPlaybackService.configure(
+                                requireNotNull(call.argument<String>("host")),
+                                requireNotNull(call.argument<Int>("port")),
+                                requireNotNull(call.argument<ByteArray>("session")),
+                                requireNotNull(call.argument<ByteArray>("key")))
+                            result.success(null)
+                        }
+                        "status" -> result.success(MixPlaybackService.status())
+                        "stop" -> {
+                            mixPermissionResult?.error("mix_cancelled", "Preparazione annullata", null)
+                            mixPermissionResult = null
+                            MixPlaybackService.stop()
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (error: Exception) {
+                    result.error("mix_audio", error.message ?: "Errore audio", null)
+                }
+            }
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tunnel/files")
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -80,6 +118,27 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun prepareMix(result: MethodChannel.Result) {
+        MixPlaybackService.prepare(this) { prepared ->
+            prepared.fold(
+                onSuccess = { result.success(it) },
+                onFailure = { result.error("mix_prepare", it.message, null) }
+            )
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int,
+        permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4103) {
+            val result = mixPermissionResult
+            mixPermissionResult = null
+            // Denial does not forbid a user-started media foreground service.
+            // Android controls whether its notification is shown in the drawer.
+            if (result != null) prepareMix(result)
         }
     }
 
@@ -318,6 +377,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        mixPermissionResult?.error("mix_closed", "Preparazione ascolto annullata", null)
+        mixPermissionResult = null
         installPermissionResult?.error("install_closed",
             "Autorizzazione interrotta. Torna alla vaschetta e premi di nuovo Installa.", null)
         installPermissionResult = null

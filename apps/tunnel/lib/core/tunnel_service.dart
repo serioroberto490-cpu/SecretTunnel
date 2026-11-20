@@ -8,10 +8,18 @@ import 'package:flutter/foundation.dart';
 import 'identity.dart';
 import 'knock_pairing.dart';
 import 'models.dart';
+import 'mix_check_guard.dart';
+import 'mix_session.dart';
+import '../platform/mix_audio.dart';
 
 const discoveryPort = 45871;
 const defaultTransferPort = 45872;
 const maxFileBytes = 10 * 1024 * 1024 * 1024;
+
+class MixCheckDeferred implements Exception {
+  @override
+  String toString() => 'Check audio in corso: riprova il file dopo l’ascolto';
+}
 
 class TunnelService extends ChangeNotifier {
   TunnelService({
@@ -19,12 +27,36 @@ class TunnelService extends ChangeNotifier {
     required this.secrets,
     this.preferredPort = defaultTransferPort,
     this.discovery = true,
-  });
+    MixAudioPlatform? audioPlatform,
+  }) : audioPlatform = audioPlatform ?? NativeMixAudio();
 
   final Directory root;
   final SecretStore secrets;
   final int preferredPort;
   final bool discovery;
+  final MixAudioPlatform audioPlatform;
+  late final MixSession audio = MixSession(
+    platform: audioPlatform,
+    guard: mixCheck,
+    transport: _jsonCall,
+    isTrusted: (peer) => !_closed && peers.contains(peer),
+    onError: inform,
+  )..addListener(_changed);
+  bool _blocksMixFiles(String peerId) =>
+      mixCheck.blocksFiles(peerId) || audio.blocksFiles(peerId);
+  final Map<String, int> _activeReceivePeers = {};
+  final Set<String> _activeSendPeers = {};
+  late final MixCheckGuard mixCheck = MixCheckGuard(
+    hasActiveTransfer: (peerId) =>
+        _activeSendPeers.contains(peerId) ||
+        (_activeReceivePeers[peerId] ?? 0) > 0,
+  )..addListener(_mixCheckChanged);
+
+  void _mixCheckChanged() {
+    // The audio engine, not a repaint/UI timer, will own the listening lease.
+    _changed();
+  }
+
   final Map<String, NearbyDevice> _nearby = {};
   List<NearbyDevice> get nearby => _nearby.values
       .where((d) => d.online && !peers.any((p) => p.id == d.id))
@@ -475,6 +507,7 @@ class TunnelService extends ChangeNotifier {
         ..port = atPort ?? peer.port
         ..name = displayName(data['name'] as String)
         ..seen = DateTime.now();
+      peer.canSendMix = data['mixAudio'] == 'tmx1';
       _changed();
     } on Object {
       // No transfer retry; a probe only updates reachability.
@@ -543,6 +576,8 @@ class TunnelService extends ChangeNotifier {
   }
 
   Future<void> revoke(Peer peer) async {
+    if (audio.peer?.id == peer.id) await audio.stop();
+    mixCheck.revoke(peer.id);
     peers.remove(peer);
     await _saveSecrets();
     inform('Associazione rimossa. ${peer.name} non può più inviare qui.');
@@ -611,7 +646,23 @@ class TunnelService extends ChangeNotifier {
         return;
       }
       if (request.method == 'GET' && request.uri.path == '/v1/status') {
-        await _respond(request, 200, {'id': id, 'name': name});
+        await _respond(request, 200, {
+          'id': id,
+          'name': name,
+          if (audioPlatform.canSend) 'mixAudio': 'tmx1',
+        });
+      } else if (request.method == 'POST' &&
+          request.uri.path == '/v1/mix/start') {
+        final offer = await audio.acceptStart(
+          peer,
+          request.connectionInfo!.remoteAddress.address,
+          await _readJson(request),
+        );
+        await _respond(request, 200, offer);
+      } else if (request.method == 'POST' &&
+          request.uri.path == '/v1/mix/stop') {
+        await audio.acceptStop(peer, await _readJson(request));
+        await _respond(request, 200, {'stopped': true});
       } else if (request.method == 'GET' &&
           request.uri.path.startsWith('/v1/receipt/')) {
         final transfer = request.uri.path.split('/').last;
@@ -621,17 +672,41 @@ class TunnelService extends ChangeNotifier {
         final key = sha256
             .convert(utf8.encode('${peer.id}:$transfer'))
             .toString();
-        await _respond(request, 200, {'receipt': _receipts[key]});
+        await _respond(request, 200, {
+          'receipt': _receipts[key],
+          if (_blocksMixFiles(peer.id)) 'audioBusy': true,
+        });
       } else if (request.method == 'POST' &&
           request.uri.path.startsWith('/v1/file/')) {
-        await _receive(request, peer);
+        if (_blocksMixFiles(peer.id)) {
+          await _respond(request, 423, {
+            'error': 'Check audio in corso: riprova il file dopo l’ascolto',
+          });
+          return;
+        }
+        _activeReceivePeers.update(
+          peer.id,
+          (count) => count + 1,
+          ifAbsent: () => 1,
+        );
+        try {
+          await _receive(request, peer);
+        } finally {
+          _activeReceivePeers.update(peer.id, (count) => count - 1);
+          if (_activeReceivePeers[peer.id] == 0) {
+            _activeReceivePeers.remove(peer.id);
+          }
+        }
       } else {
         await _respond(request, 404, {'error': 'Comando non valido'});
       }
     } on Object catch (error) {
       try {
         await _respond(request, 400, {
-          'error': 'Trasferimento rifiutato o interrotto',
+          'error': request.uri.path.startsWith('/v1/mix/')
+              ? 'Check audio non disponibile: abilita il VST e riproduci REAPER '
+                    'a 48 kHz, oppure attendi la fine dei trasferimenti già partiti.'
+              : 'Trasferimento rifiutato o interrotto',
         });
       } on Object {
         // The peer may already have closed the connection.
@@ -867,15 +942,28 @@ class TunnelService extends ChangeNotifier {
             _changed();
             continue;
           }
+          if (_blocksMixFiles(peer.id)) {
+            job
+              ..status = 'In attesa: check audio in corso'
+              ..error = 'Riprova dopo l’ascolto su ${peer.name}';
+            await _persist();
+            _changed();
+            continue;
+          }
           job
             ..status = 'Invio a ${peer.name}'
             ..error = null
             ..progress = 0;
           _changed();
           try {
+            _activeSendPeers.add(peer.id);
             await _send(job, peer);
             job.targets[target] = true;
             job.status = job.complete ? 'Consegnato' : 'Consegna parziale';
+          } on MixCheckDeferred {
+            job
+              ..status = 'In attesa: check audio in corso'
+              ..error = 'Riprova dopo l’ascolto su ${peer.name}';
           } on Object catch (error) {
             job.error = _cancelled.contains(job.id)
                 ? 'Invio annullato'
@@ -883,6 +971,8 @@ class TunnelService extends ChangeNotifier {
             job.status = 'In attesa: premi Riprova';
             peer.seen = null;
             inform(job.error!);
+          } finally {
+            _activeSendPeers.remove(peer.id);
           }
           await _persist();
           _changed();
@@ -914,6 +1004,7 @@ class TunnelService extends ChangeNotifier {
       peer.seen = DateTime.now();
       return;
     }
+    if (previous['audioBusy'] == true) throw MixCheckDeferred();
     final file = outboxFile(job);
     if (!await file.exists()) {
       throw const FileSystemException(
@@ -1035,13 +1126,19 @@ class TunnelService extends ChangeNotifier {
     }
   }
 
-  Future<void> stopNetwork() {
-    final operation = _networkWrites.then((_) => _stopNetwork());
+  Future<void> stopNetwork({bool preserveMix = false}) {
+    final operation = _networkWrites.then(
+      (_) => _stopNetwork(preserveMix: preserveMix),
+    );
     _networkWrites = operation.catchError((Object _) {});
     return operation;
   }
 
-  Future<void> _stopNetwork() async {
+  Future<void> _stopNetwork({bool preserveMix = false}) async {
+    if (!preserveMix) {
+      await audio.stop();
+      mixCheck.stop();
+    }
     knocks.stop();
     _nearby.clear();
     _timer?.cancel();
@@ -1072,6 +1169,8 @@ class TunnelService extends ChangeNotifier {
     await _instanceLock?.close();
     _instanceLock = null;
     _closed = true;
+    audio.dispose();
+    mixCheck.dispose();
     knocks.dispose();
     super.dispose();
   }

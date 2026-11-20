@@ -8,6 +8,7 @@
 #include <memory>
 
 #include "win32_window.h"
+#include "tunnel_audio/windows_sender.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -33,6 +34,7 @@ class FlutterWindow : public Win32Window {
   HWND tray_window_ = nullptr;
   UINT taskbar_created_ = 0;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
+  tunnel_audio::WindowsSender mix_sender_;
   // The project to run.
   flutter::DartProject project_;
 

@@ -4,6 +4,9 @@
 #ifndef BuildNumber
   #error BuildNumber must be provided by build-installer.ps1
 #endif
+#ifndef VstPayloadRoot
+  #error VstPayloadRoot must point to the verified Release VST3 payload
+#endif
 
 [Setup]
 AppId={{D95C2A34-EE1A-43C8-9783-D0303DF1B34A}
@@ -28,7 +31,8 @@ OutputBaseFilename=Tunnel-Setup-{#AppVersion}-build{#BuildNumber}-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+; Never close a DAW automatically, including during silent updates.
+CloseApplications=no
 RestartApplications=no
 MinVersion=10.0
 
@@ -38,11 +42,13 @@ Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 [Tasks]
 Name: "desktopicon"; Description: "Crea un collegamento sul Desktop"; Flags: unchecked
 Name: "autostart"; Description: "Avvia Tunnel automaticamente con Windows"; Flags: unchecked
+Name: "vst3"; Description: "Installa / aggiorna Tunnel Audio VST3 per REAPER (Windows x64)"; Flags: unchecked
 
 [Files]
 Source: "..\apps\tunnel\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\artifacts\Tunnel-runtime-files.txt"; DestDir: "{app}"; DestName: ".tunnel-runtime-files.txt"; Flags: ignoreversion
 Source: "legacy-runtime-0.2.0.txt"; Flags: dontcopy
+Source: "{#VstPayloadRoot}\TunnelAudio.vst3\*"; DestDir: "{code:GetVstDir}\TunnelAudio.vst3"; Tasks: vst3; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\Tunnel"; Filename: "{app}\tunnel.exe"; WorkingDir: "{app}"
@@ -61,6 +67,88 @@ Filename: "{app}\tunnel.exe"; WorkingDir: "{app}"; Description: "Avvia Tunnel"; 
 [Code]
 var
   PreviousRuntimeFiles: TArrayOfString;
+  VstDirPage: TInputDirWizardPage;
+
+function WindowsGetTempFileName(Path, Prefix: String; Unique: Cardinal;
+  Buffer: String): Cardinal;
+  external 'GetTempFileNameW@kernel32.dll stdcall';
+
+function GetVstDir(Param: String): String;
+begin
+  Result := RemoveBackslashUnlessRoot(Trim(VstDirPage.Values[0]));
+end;
+
+procedure InitializeWizard;
+begin
+  VstDirPage := CreateInputDirPage(wpSelectTasks,
+    'Tunnel Audio VST3', 'Dove installare o aggiornare il plugin?',
+    'Percorso standard VST3 dell''utente, utilizzabile da REAPER. Puoi scegliere ' +
+    'un''altra cartella VST3 configurata nella DAW.'#13#10#13#10 +
+    'Il setup aggiunge la cartella TunnelAudio.vst3 e ricordera'' il percorso ' +
+    'per i prossimi aggiornamenti. Chiudi REAPER e le altre DAW prima di proseguire.'#13#10 +
+    'Le cartelle di sistema (Program Files) richiedono permessi di scrittura; ' +
+    'il setup non richiede automaticamente privilegi amministrativi.',
+    False, '');
+  VstDirPage.Add('Cartella VST3 (non la cartella del programma REAPER):');
+  VstDirPage.Values[0] := ExpandConstant('{param:VST3DIR|}') ;
+  if VstDirPage.Values[0] = '' then
+    VstDirPage.Values[0] := GetPreviousData('Vst3Dir',
+      ExpandConstant('{localappdata}\Programs\Common\VST3'));
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = VstDirPage.ID) and not WizardIsTaskSelected('vst3');
+end;
+
+procedure RegisterPreviousData(PreviousDataKey: Integer);
+begin
+  { Keep the last destination even if the optional task is deselected.
+    Deselection neither deletes an existing plugin nor overwrites its files. }
+  SetPreviousData(PreviousDataKey, 'Vst3Dir', GetVstDir(''));
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Folder, PluginFile, Probe: String;
+  Stream: TFileStream;
+begin
+  Result := '';
+  if not WizardIsTaskSelected('vst3') then Exit;
+  Folder := GetVstDir('');
+  if (Length(Folder) < 3) or
+     ((Copy(Folder, 2, 2) <> ':\') and (Copy(Folder, 1, 2) <> '\\')) or
+     (CompareText(ExtractFileExt(Folder), '.vst3') = 0) then begin
+    Result := 'Scegli il percorso completo della cartella che contiene i plugin, ' +
+      'non la cartella TunnelAudio.vst3.';
+    Exit;
+  end;
+  PluginFile := Folder + '\TunnelAudio.vst3\Contents\x86_64-win\TunnelAudio.vst3';
+  if FileExists(PluginFile) then begin
+    try
+      { Open without truncating; fail while the DLL is mapped in a DAW.
+        Never force-close REAPER, queue replacement at reboot or ignore locks. }
+      Stream := TFileStream.Create(PluginFile, $0002 or $0010);
+      Stream.Free;
+    except
+      Result := 'Impossibile aggiornare Tunnel Audio. Chiudi REAPER e le altre ' +
+        'DAW (salvando il progetto), verifica i permessi della cartella e riprova.';
+      Exit;
+    end;
+  end;
+  if not ForceDirectories(Folder) then begin
+    Result := 'Impossibile creare la cartella VST3. Scegli una cartella scrivibile, ' +
+      'ad esempio il percorso standard dell''utente.';
+    Exit;
+  end;
+  SetLength(Probe, 260);
+  if WindowsGetTempFileName(Folder, 'tnl', 0, Probe) = 0 then begin
+    Result := 'Cartella VST3 non scrivibile. Scegli il percorso standard dell''utente.';
+    Exit;
+  end;
+  SetLength(Probe, Pos(#0, Probe) - 1);
+  DeleteFile(Probe);
+end;
 
 function IsManagedRuntimePath(const Relative: String): Boolean;
 begin

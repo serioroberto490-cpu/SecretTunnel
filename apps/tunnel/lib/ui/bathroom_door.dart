@@ -10,6 +10,7 @@ class BathroomDoor extends StatelessWidget {
     required this.peer,
     required this.selected,
     required this.onTap,
+    this.receivingMix = false,
     super.key,
   }) : deviceName = null,
        available = null;
@@ -19,18 +20,22 @@ class BathroomDoor extends StatelessWidget {
     required this.onTap,
     super.key,
   }) : peer = null,
+       receivingMix = false,
        selected = false;
   final Peer? peer;
   final String? deviceName;
   final bool? available;
   final bool selected;
+  final bool receivingMix;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final online = peer?.online ?? available!;
     final name = peer?.name ?? deviceName!;
-    final status = peer == null
+    final status = receivingMix && online
+        ? 'In ascolto · check mix'
+        : peer == null
         ? 'Da associare · Bussa'
         : online
         ? 'Disponibile'
@@ -62,7 +67,9 @@ class BathroomDoor extends StatelessWidget {
                   height: 184,
                   width: double.infinity,
                   child: RepaintBoundary(
-                    child: CustomPaint(painter: _DoorPainter(online, selected)),
+                    child: CustomPaint(
+                      painter: _DoorPainter(online, selected, receivingMix),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -109,9 +116,10 @@ class BathroomDoor extends StatelessWidget {
 }
 
 class _DoorPainter extends CustomPainter {
-  const _DoorPainter(this.online, this.selected);
+  const _DoorPainter(this.online, this.selected, this.receivingMix);
   final bool online;
   final bool selected;
+  final bool receivingMix;
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
@@ -122,6 +130,10 @@ class _DoorPainter extends CustomPainter {
       Rect.fromLTWH(5, 5, w - 10, h - 5),
       Paint()..color = const Color(0xff020609),
     );
+    if (online && receivingMix) {
+      _paintListening(canvas, size);
+      return;
+    }
     if (online) {
       canvas.drawRect(
         Rect.fromLTWH(w - 22, 8, 14, h - 10),
@@ -211,7 +223,95 @@ class _DoorPainter extends CustomPainter {
     );
   }
 
+  void _paintListening(Canvas canvas, Size size) {
+    // One static vector drawing. No ticker, blur, shader or audio-rate repaint.
+    final w = size.width;
+    final h = size.height;
+    canvas.save();
+    canvas.scale(w / 160, h / 184);
+    canvas.drawRect(
+      const Rect.fromLTRB(8, 8, 152, 184),
+      Paint()..color = const Color(0xff16354b),
+    );
+    final tile = Paint()
+      ..color = const Color(0xff294b60)
+      ..strokeWidth = 1;
+    for (var y = 24.0; y < 184; y += 30) {
+      canvas.drawLine(Offset(10, y), Offset(150, y), tile);
+    }
+    for (var x = 25.0; x < 152; x += 30) {
+      canvas.drawLine(Offset(x, 8), Offset(x, 184), tile);
+    }
+    final porcelain = Paint()..color = const Color(0xff91afbd);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(99, 100, 24, 35),
+        const Radius.circular(4),
+      ),
+      porcelain,
+    );
+    canvas.drawOval(const Rect.fromLTWH(67, 132, 56, 19), porcelain);
+    canvas.drawPath(
+      Path()
+        ..moveTo(81, 144)
+        ..lineTo(104, 144)
+        ..lineTo(108, 168)
+        ..lineTo(80, 168)
+        ..close(),
+      porcelain,
+    );
+    final figure = Paint()
+      ..color = const Color(0xff08121b)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 7
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(const Offset(73, 136), const Offset(63, 157), figure);
+    canvas.drawLine(const Offset(63, 157), const Offset(49, 157), figure);
+    canvas.drawLine(const Offset(91, 138), const Offset(80, 167), figure);
+    canvas.drawLine(const Offset(80, 167), const Offset(64, 167), figure);
+    canvas.drawCircle(
+      const Offset(84, 71),
+      11,
+      Paint()..color = const Color(0xff91afbd),
+    );
+    // The newspaper covers almost all of the seated character.
+    final paper = Path()
+      ..moveTo(43, 83)
+      ..lineTo(81, 89)
+      ..lineTo(122, 81)
+      ..lineTo(117, 132)
+      ..lineTo(82, 142)
+      ..lineTo(47, 132)
+      ..close();
+    canvas.drawPath(paper, Paint()..color = const Color(0xffb1c5cb));
+    final ink = Paint()
+      ..color = const Color(0xff48606c)
+      ..strokeWidth = 1;
+    canvas.drawLine(const Offset(82, 91), const Offset(82, 136), ink);
+    for (var y = 99.0; y <= 124; y += 5) {
+      canvas.drawLine(Offset(51, y), Offset(75, y + 3), ink);
+      canvas.drawLine(Offset(90, y + 1), Offset(112, y - 3), ink);
+    }
+    // Door folded against the left jamb: the interior is fully visible.
+    canvas.drawPath(
+      Path()
+        ..moveTo(8, 8)
+        ..lineTo(29, 24)
+        ..lineTo(29, 180)
+        ..lineTo(8, 184)
+        ..close(),
+      Paint()..color = const Color(0xff253c4b),
+    );
+    canvas.drawRect(
+      const Rect.fromLTWH(20, 105, 6, 4),
+      Paint()..color = accentBlue,
+    );
+    canvas.restore();
+  }
+
   @override
   bool shouldRepaint(_DoorPainter oldDelegate) =>
-      online != oldDelegate.online || selected != oldDelegate.selected;
+      online != oldDelegate.online ||
+      selected != oldDelegate.selected ||
+      receivingMix != oldDelegate.receivingMix;
 }

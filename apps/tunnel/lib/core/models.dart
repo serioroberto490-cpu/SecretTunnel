@@ -45,6 +45,8 @@ class Peer {
   final String sendToken;
   final String receiveToken;
   DateTime? seen;
+  // Transient capability learned only from an authenticated, pinned probe.
+  bool canSendMix = false;
 
   bool get online =>
       seen != null &&

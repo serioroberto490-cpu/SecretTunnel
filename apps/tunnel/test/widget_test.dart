@@ -12,6 +12,39 @@ import 'package:tunnel/ui/knock_panel.dart';
 import 'package:tunnel/platform/app_metadata.dart';
 
 void main() {
+  testWidgets('La porta del ricevitore in ascolto è statica e accessibile', (
+    tester,
+  ) async {
+    final peer = Peer(
+      id: 'a' * 64,
+      name: 'PC mix',
+      host: '127.0.0.1',
+      port: 1,
+      sendToken: '',
+      receiveToken: '',
+    )..seen = DateTime.now();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BathroomDoor(
+            peer: peer,
+            selected: false,
+            receivingMix: true,
+            onTap: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('In ascolto · check mix'), findsOneWidget);
+    expect(
+      tester.binding.transientCallbackCount,
+      0,
+      reason: 'La scena con il giornale non deve avere un ticker',
+    );
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Una porta da associare offre Bussa, non seleziona destinatari', (
     tester,
   ) async {

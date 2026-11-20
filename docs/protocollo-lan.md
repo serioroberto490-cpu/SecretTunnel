@@ -58,6 +58,8 @@ Endpoint:
 - `GET /v1/status`: stato/nome del dispositivo; richiede autorizzazione.
 - `GET /v1/receipt/{id}`: ricevuta di un invio precedente; richiede autorizzazione.
 - `POST /v1/file/{id}`: corpo binario in streaming; richiede autorizzazione.
+- `POST /v1/mix/start` e `/v1/mix/stop` (prototipo 0.4.0): controllo audio
+  autenticato, chiavi effimere e ID di sessione. Non accettano connessioni anonime.
 
 Header autenticati: `Authorization: Bearer ...` e `X-Tunnel-Device`.
 Header file: `X-Tunnel-Name` (UTF-8/base64url), `X-Tunnel-Sha256`, `Content-Length`.
@@ -80,6 +82,23 @@ Se il router blocca i broadcast, l'invito con indirizzo consente comunque l'asso
 Dopo un cambio di IP, se anche il broadcast è bloccato, può essere necessario associare nuovamente tramite un nuovo invito.
 
 IPv6, Wi-Fi ospiti isolati e trasferimenti via Internet non sono coperti da questa versione.
+
+## Audio live sperimentale (0.4.0)
+
+Il controllo riusa HTTPS con pinning e token dei dispositivi associati.
+Il PCM non usa gli endpoint file: viaggia su socket UDP IPv4 nativi con porte
+effimere, AES-256-GCM e chiavi nuove per ogni sessione.
+Avvio esplicito dal ricevitore e sorgente VST abilitata; nessun ascolto alla sola
+scoperta o associazione. Nessun audio viene registrato nella vaschetta.
+
+Durante un check i nuovi file sulla stessa coppia sono rinviati; alla fine
+serve **Riprova**. La risposta autenticata delle ricevute può includere
+`audioBusy: true`; una POST file diretta sulla coppia protetta riceve HTTP 423.
+I peer precedenti ignorano il campo nuovo ma non possono superare il gate della POST.
+
+Dettagli, limiti e test: [audio-mix-check.md](audio-mix-check.md).
+Si tratta di un protocollo applicativo sperimentale non sottoposto ad audit;
+il collaudo REAPER/Android fisico deve ancora essere effettuato.
 
 ## Archiviazione
 

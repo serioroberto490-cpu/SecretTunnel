@@ -1,9 +1,13 @@
 # Tunnel — prima implementazione funzionale
 
-Versione 0.3.0, build 4. Unica fonte della versione: `pubspec.yaml`.
-APK Android debug, setup Windows e ZIP portatile compilati e verificati.
-Distribuzione privata: [note della versione](../../docs/releases/v0.3.0.md)
-e [procedura manuale GitHub](../../docs/CARICARE-APK-SU-GITHUB.md).
+Pre-release sperimentale 0.4.1, build 6. Unica fonte della versione: `pubspec.yaml`.
+Pacchetti in `dist/releases/v0.4.1/` dalla root; 0.4.0 e 0.3.0 restano separate.
+Il [check mix](../../docs/audio-mix-check.md) è collegato nei sorgenti, con VST3,
+trasporto LAN cifrato e player Android a schermo spento; resta il collaudo fisico.
+APK Android debug, setup Windows, ZIP portatile e VST3 Release compilati.
+Il setup può installare e aggiornare anche il VST3, ricordando il percorso scelto.
+Distribuzione privata: [note della versione](../../docs/releases/v0.4.1.md)
+e [istruzioni di prova](../../docs/releases/ISTRUZIONI-v0.4.1.md).
 La versione compare nell'intestazione e nelle Impostazioni.
 
 Flutter 3.50+ / Dart 3.14+, Android e Windows.
@@ -15,6 +19,8 @@ Flutter 3.50+ / Dart 3.14+, Android e Windows.
 - Scoperta IPv4 dei dispositivi già associati e delle nuove porte “Da associare · Bussa”.
 - Bussata con consenso, PIN mostrato a chi bussa e inserito dal destinatario; SRP-6a, scadenza entro due minuti e massimo tre tentativi.
 - Visibilità ai nuovi dispositivi configurabile; il nome LAN non prova l'identità.
+- Prototipo check mix: VST3 Windows → PCM float stereo 48 kHz → Android,
+  UDP AES-GCM, buffer di rete, servizio media e Stop silenzioso dalla notifica.
 - Invio a destinatari selezionati o a tutti quelli disponibili.
 - Trasferimento HTTPS con certificato verificato tramite impronta e autorizzazione.
 - Streaming, SHA-256, progressi, coda persistente e nuovo tentativo manuale.
@@ -91,7 +97,9 @@ Un FileProvider dedicato concede all'installer la lettura temporanea della sola 
 Non vengono avviate installazioni alla ricezione del file né dichiarati successi prima della conferma Android.
 Vedere [il flusso e le verifiche](../../docs/installazione-apk.md).
 
-Tenere l'app aperta per ricevere; non è previsto un servizio permanente in background.
+Tenere l'app aperta per ricevere **file**. Il nuovo check mix, avviato volontariamente,
+usa invece un servizio media per continuare l'audio a schermo spento; i file
+sulla coppia coinvolta restano in attesa. Non si attivano servizi al solo avvio dell'app.
 La fotocamera serve soltanto alla scansione esplicita del QR.
 Il lettore QR è incluso nell'APK: non richiede download al primo utilizzo.
 Il salvataggio esterno viene scelto dall'utente; non sono richiesti permessi generali di accesso ai file.

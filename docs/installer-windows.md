@@ -9,6 +9,8 @@ Distribuire il setup della versione desiderata in `artifacts/Tunnel-Setup-<versi
 - Runtime Microsoft CRT inclusi app-local, accanto all'eseguibile.
 - Collegamento nel menu Start; collegamento Desktop e avvio con Windows facoltativi.
 - Al termine si può avviare Tunnel.
+- Dalla 0.4.1 opzione facoltativa **Installa / aggiorna Tunnel Audio VST3 per REAPER**,
+  con selezione della cartella e licenze SDK incluse.
 - Firewall: autorizzare esplicitamente soltanto la rete privata, se richiesto da Windows.
 - Associazione: mostrare/importare un invito tra dispositivi attendibili. Non è automatica.
 
@@ -38,6 +40,35 @@ La disinstallazione è disponibile dalle Impostazioni Windows.
 Non vengono aggiunte regole firewall automatiche né aperte porte sul router.
 Non è implementato un aggiornamento automatico da Internet.
 
+### VST3 e setup successivi
+
+Il percorso proposto è `%LOCALAPPDATA%\Programs\Common\VST3`, standard VST3
+per l'utente Windows, senza necessità di elevazione. È possibile scegliere
+un'altra cartella configurata in REAPER, compreso il percorso comune di sistema
+`C:\Program Files\Common Files\VST3` se si hanno già permessi di scrittura.
+Non vengono modificati `reaper.ini`, la scansione VST o progetti della DAW.
+
+Il setup aggiunge `TunnelAudio.vst3` al percorso scelto e conserva cartella e
+selezione tramite i dati precedenti di Inno Setup. Nei setup futuri lasciare
+selezionata l'opzione per sostituire i file del bundle. La build del setup
+richiede un VST3 Release della stessa versione dell'app: non si confeziona
+silenziosamente un plugin vecchio.
+
+Chiudere prima REAPER e ogni altra DAW. Il controllo prima dell'installazione
+apre il solo binario esistente senza troncarlo, chiedendo accesso esclusivo in
+scrittura: un file bloccato o una DLL caricata impediscono l'aggiornamento.
+`CloseApplications=no` impedisce chiusure automatiche anche nei setup silenziosi.
+Non si forza la DAW, non si ignora il blocco e non si rinvia la copia al riavvio.
+
+Deselezionare il task lascia il plugin esistente intatto; cambiare percorso non
+elimina automaticamente altre copie. La disinstallazione traccia solo i file
+copiati dal setup, senza cancellazioni ricorsive di cartelle VST3 o file estranei.
+Non intervenire sui plugin manuali fuori dal percorso selezionato.
+
+Automazione esplicita: `/TASKS=vst3 /VST3DIR="C:\percorso\VST3"`.
+Omettendo questi argomenti nei setup successivi si riusano selezione e cartella
+precedenti; non è un aggiornamento o un download automatico.
+
 ## Build
 
 Unica fonte della versione: `apps/tunnel/pubspec.yaml`.
@@ -45,8 +76,10 @@ Unica fonte della versione: `apps/tunnel/pubspec.yaml`.
 ```powershell
 .\scripts\generate-icons.ps1
 .\scripts\verify.ps1 -BuildWindows -BuildAndroid -WindowsIntegration
-.\scripts\build-installer.ps1 -SkipBuild
+# Prima compilare/verificare il VST3 Release: docs/audio-mix-check.md
+.\scripts\build-installer.ps1 -SkipBuild -VstSdkRoot C:\percorso\vst3sdk
 .\scripts\test-installer-cleanup.ps1
+.\scripts\test-installer-vst3.ps1
 .\scripts\package.ps1
 .\scripts\update-test-pc.ps1
 ```
@@ -61,6 +94,13 @@ produzione, senza installare Tunnel né creare voci di registro/disinstallazione
 componenti obsoleti rimossi, file estranei conservati e percorsi di traversal rifiutati,
 sia con inventario sia con fallback legacy. La prova non sostituisce un aggiornamento
 completo su un PC fisico già configurato.
+
+Il secondo harness VST3 usa lo stesso `[Code]`, un AppId temporaneo distinto
+e percorsi confinati in una cartella di test. Verifica opzione disattivata,
+installazione personalizzata, cartella/selezione ricordate, sostituzione in
+aggiornamento, file bloccato e DLL VST3 realmente caricata in memoria, destinazione
+non valida, deselezione e disinstallazione mirata. Non modifica l'installazione
+Tunnel reale o le impostazioni di REAPER; rimuove la propria registrazione di test.
 
 ## Controlli su un PC pulito ancora necessari
 

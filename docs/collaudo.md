@@ -1,6 +1,32 @@
 # Collaudo
 
+## Setup VST3 0.4.1 build 6
+
+- Compilati nuovi APK debug, app Windows Release e plugin 0.4.1.
+- Opzione VST3, destinazione personalizzata e dati precedenti testati con harness
+  Inno isolato: percorso e selezione ricordati, sostituzione del plugin verificata.
+- File bloccato e VST3 reale caricato in memoria rifiutati prima della copia,
+  nessuna chiusura automatica della DAW.
+- Deselezione non distruttiva e disinstallazione mirata verificate; file estranei
+  mantenuti. I due test di pulizia runtime precedenti continuano a passare.
+- Validator VST3 47/47 e CTest Release 3/3 superati; analisi Flutter senza
+  problemi e 36 test Dart superati.
+- Ancora necessario il collaudo GUI su PC utente e la prova acustica REAPER/Android.
+
 ## Ambiente
+
+**Sviluppo 0.4.0+5:** prototipo check mix collegato, ancora da provare sul telefono.
+Superati **36 test Dart unit/widget**, **4 test JVM Android**, **47 test del
+validator VST3 ufficiale** e **3 test nativi CTest** (core, trasporto cifrato,
+VST3 reale → bridge → UDP). Compilazione Kotlin e merge manifest riusciti.
+Preparati con autorizzazione APK debug, setup Windows, ZIP portatile e VST3
+Release nella cartella `dist/releases/v0.4.0/`. Firma Android originale verificata;
+VST3 con CRT statico, licenze SDK incluse. Anche i tre CTest in configurazione
+Release e la prova VST3 estratto dallo ZIP sono superati. Dettagli e limiti:
+[`audio-mix-check.md`](audio-mix-check.md).
+Runner Windows compilato; test nativo X/background rieseguito e superato dopo
+la chiusura dell'istanza utente, inclusa ricezione TLS a finestra nascosta.
+Non è una prova di riproduzione su Android né di caricamento in REAPER.
 
 **Aggiornamento 0.3.0+4:** nuova associazione “Bussa”, con test SRP, consenso,
 PIN errato, limite di tre tentativi, rifiuto, annullamento, scadenza, visibilità e recupero della risposta finale persa.

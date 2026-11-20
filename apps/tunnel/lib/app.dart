@@ -11,6 +11,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import 'core/models.dart';
 import 'core/tunnel_service.dart';
+import 'core/mix_check_guard.dart';
 import 'platform/desktop.dart';
 import 'platform/app_metadata.dart';
 import 'platform/apk_installer.dart';
@@ -146,9 +147,17 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!Platform.isAndroid) return;
     if (state == AppLifecycleState.paused) {
-      unawaited(guard(service.stopNetwork));
+      service.audio.suspendUiPolling();
+      unawaited(
+        guard(() => service.stopNetwork(preserveMix: service.audio.receiving)),
+      );
     } else if (state == AppLifecycleState.resumed) {
-      unawaited(guard(service.startNetwork));
+      unawaited(
+        guard(() async {
+          await service.audio.resumeUiPolling();
+          await service.startNetwork();
+        }),
+      );
     }
   }
 
@@ -549,10 +558,47 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${service.name} · ${service.listening ? "LAN attiva" : "Ricezione sospesa"}',
+                        '${service.name} · ${service.listening ? "LAN attiva" : "Ricezione file sospesa"}',
                         style: const TextStyle(color: accentBlue),
                       ),
                       const SizedBox(height: 24),
+                      if (service.audio.active)
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Check mix · ${service.audio.peer?.name ?? "Preparazione"}',
+                                ),
+                                Text(
+                                  service.audio.status?.playing == true
+                                      ? '${service.audio.receiving ? "In ascolto" : "Telefono in ascolto"} · PCM 48 kHz stereo'
+                                      : 'Preparazione del flusso audio…',
+                                ),
+                                const Text(
+                                  'File sulla coppia in attesa · nessun retry automatico',
+                                ),
+                                if (service.audio.receiving &&
+                                    service.audio.status != null)
+                                  Text(
+                                    'Buffer rete: ${service.audio.status!.bufferMs} ms · '
+                                    'pacchetti mancanti: ${service.audio.status!.missing}',
+                                  ),
+                                if ((service.audio.status?.missing ?? 0) > 0)
+                                  const Text(
+                                    'Rete instabile: eventuali scatti '
+                                    'potrebbero non appartenere al mix.',
+                                  ),
+                                TextButton(
+                                  onPressed: () => guard(service.audio.stop),
+                                  child: const Text('Interrompi check'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       KnockPanel(pairing: service.knocks, run: guard),
                       if (page == 0) ...corridor(),
                       if (page == 1) ...staging(),
@@ -656,17 +702,47 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
         runSpacing: 16,
         children: [
           for (final peer in service.peers)
-            BathroomDoor(
-              peer: peer,
-              selected: selected.contains(peer.id),
-              onTap: () => setState(() {
-                if (!selected.add(peer.id)) selected.remove(peer.id);
-              }),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                BathroomDoor(
+                  peer: peer,
+                  receivingMix:
+                      service.mixCheck.lease?.role == MixCheckRole.receiver &&
+                      service.mixCheck.isListening(peer.id),
+                  selected: selected.contains(peer.id),
+                  onTap: () => setState(() {
+                    if (!selected.add(peer.id)) selected.remove(peer.id);
+                  }),
+                ),
+                if (service.audioPlatform.canReceive)
+                  TextButton.icon(
+                    onPressed: !peer.online || service.audio.active
+                        ? null
+                        : () => guard(() async {
+                            await service.probe(peer);
+                            if (!peer.canSendMix) {
+                              throw StateError(
+                                'Aggiorna Tunnel sul PC per usare il check mix',
+                              );
+                            }
+                            await service.audio.listen(peer);
+                          }),
+                    icon: const Icon(Icons.headphones),
+                    label: const Text('Ascolta mix'),
+                  ),
+              ],
             ),
         ],
       ),
     ],
     const SizedBox(height: 24),
+    if (service.audioPlatform.canSend)
+      const Text(
+        'Check mix: inserisci Tunnel Audio VST3 sul master o bus REAPER, '
+        'abilita la sorgente e avvia la riproduzione a 48 kHz. '
+        'Sul telefono associato premi “Ascolta mix”.',
+      ),
     Text(
       '${service.peers.where((p) => p.online && selected.contains(p.id)).length} destinatari selezionati',
     ),

@@ -52,4 +52,5 @@ dependencies {
     // Explicit dependency for Tunnel's narrowly scoped APK FileProvider.
     // Matches the AndroidX core version already used by the current build.
     implementation("androidx.core:core:1.13.1")
+    testImplementation("junit:junit:4.13.2")
 }

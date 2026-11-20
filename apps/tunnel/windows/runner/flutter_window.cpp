@@ -1,11 +1,13 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <algorithm>
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <string>
 #include "resource.h"
+#include "tunnel_audio/windows_bridge.h"
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -90,6 +92,14 @@ std::string StringArgument(const flutter::MethodCall<>& call, const char* name) 
   const auto* value = std::get_if<std::string>(&found->second);
   return value ? *value : "";
 }
+
+const flutter::EncodableValue* Argument(const flutter::MethodCall<>& call, const char* name) {
+  if (!call.arguments()) return nullptr;
+  const auto* map = std::get_if<flutter::EncodableMap>(call.arguments());
+  if (!map) return nullptr;
+  const auto found = map->find(flutter::EncodableValue(name));
+  return found == map->end() ? nullptr : &found->second;
+}
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -140,7 +150,54 @@ bool FlutterWindow::OnCreate() {
       PostMessage(GetHandle(), kExitNow, 0, 0);
     } else if (call.method_name() == "version") {
       result->Success(flutter::EncodableValue(
-          std::string(FLUTTER_VERSION) + "+" + std::to_string(FLUTTER_VERSION_BUILD)));
+           std::string(FLUTTER_VERSION) + "+" + std::to_string(FLUTTER_VERSION_BUILD)));
+    } else if (call.method_name() == "mixStartSender") {
+      const auto* raw_port = Argument(call, "port");
+      const auto* raw_key = Argument(call, "key");
+      const auto* raw_session = Argument(call, "session");
+      const auto* key = raw_key ? std::get_if<std::vector<uint8_t>>(raw_key) : nullptr;
+      const auto* session = raw_session ? std::get_if<std::vector<uint8_t>>(raw_session) : nullptr;
+      int64_t port = 0;
+      if (raw_port && std::get_if<int32_t>(raw_port)) port = std::get<int32_t>(*raw_port);
+      if (raw_port && std::get_if<int64_t>(raw_port)) port = std::get<int64_t>(*raw_port);
+      if (!key || key->size() != 32 || !session || session->size() != 16 ||
+          port < 1 || port > 65535) {
+        result->Error("mix_config", "Configurazione audio non valida");
+      } else {
+        tunnel_audio::SessionKey secret{};
+        tunnel_audio::SessionId identity{};
+        std::copy(key->begin(), key->end(), secret.begin());
+        std::copy(session->begin(), session->end(), identity.begin());
+        const auto bound = mix_sender_.start(StringArgument(call, "host"),
+            static_cast<int>(port), identity, secret);
+        SecureZeroMemory(secret.data(), secret.size());
+        if (!bound) result->Error("mix_start", "Sorgente REAPER non disponibile o audio già occupato");
+        else result->Success(flutter::EncodableValue(bound));
+      }
+    } else if (call.method_name() == "mixStopSender") {
+      mix_sender_.stop();
+      result->Success();
+    } else if (call.method_name() == "mixSenderStatus") {
+      const auto status = mix_sender_.status();
+      result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("active"), flutter::EncodableValue(status.active)},
+        {flutter::EncodableValue("playing"), flutter::EncodableValue(status.playing)}
+      }));
+    } else if (call.method_name() == "mixSourceStatus") {
+      // Metadata only. PCM is never marshalled over the Flutter UI channel.
+      tunnel_audio::WindowsBridge source;
+      const bool opened = source.openObserver();
+      const auto* capture = source.get();
+      const bool available = opened && capture->source_alive.load() != 0;
+      result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("available"), flutter::EncodableValue(available)},
+        {flutter::EncodableValue("enabled"), flutter::EncodableValue(
+          available && capture->source_enabled.load() != 0)},
+        {flutter::EncodableValue("sampleRate"), flutter::EncodableValue(
+          static_cast<int32_t>(available ? capture->sample_rate.load() : 0))},
+        {flutter::EncodableValue("realtime"), flutter::EncodableValue(
+          available && capture->realtime.load() != 0)}
+      }));
     } else if (call.method_name() == "prepareExport") {
       const auto source = Wide(StringArgument(call, "source"));
       const auto destination = Wide(StringArgument(call, "destination"));
@@ -172,6 +229,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  mix_sender_.stop();
   if (tray_ready_) {
     NOTIFYICONDATA data{};
     data.cbSize = sizeof(data);
