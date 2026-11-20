@@ -3,6 +3,23 @@
 ## Stato reale
 
 **Prototipo collegato nei sorgenti; collaudo reale REAPER → Android ancora da fare.**
+
+Dalla 0.4.3 il riquadro **Check mix** conserva in memoria l'ultimo esito:
+richiesta HTTPS, prova UDP sul sender, pacchetti inviati/ricevuti e contatore
+del player Android. Questi contatori non misurano il livello del segnale.
+Per interpretare i risultati: [istruzioni 0.4.3](releases/ISTRUZIONI-v0.4.3.md).
+
+La 0.4.2 distingue richiesta di abilitazione e stato confermato del processore.
+Clic sulla porta nel VST3: breve corsa, poi posa statica. Omino fuori = OFF;
+porta blu e **PRONTO** = sorgente effettivamente disponibile; ambra = motivo da
+risolvere. Il polling di metadati della singola istanza passa per IMessage VST3
+ogni 500 ms solo con editor aperto; nessuna allocazione o messaggio nel callback audio.
+Si controllano stereo, 48 kHz, realtime, proprietà del bridge e avanzamento dei
+campioni, non tutte le impostazioni interne del progetto REAPER.
+
+Gli errori `/v1/mix/*` usano codici pubblici limitati: nessuna eccezione nativa,
+chiave o input arbitrario viene mostrato via HTTP. La porta Android si apre
+completamente solo per il playback nativo confermato, non per la richiesta.
 Non sono stati prodotti APK, setup o ZIP distribuibili della 0.4.0.
 I pacchetti 0.3.0 in `artifacts/` e `dist/releases/v0.3.0/` restano invariati.
 
@@ -192,7 +209,7 @@ Il nome del bundle è `TunnelAudio.vst3`, il nome mostrato dall'host è **Tunnel
 Non distribuire questo prototipo come plugin già collaudato sui dispositivi.
 Il pacchetto di prova include il VST3 Release con CRT statico e licenze MIT
 dei componenti SDK utilizzati; nessun VSTGUI/JUCE. Istruzioni di installazione:
-[`releases/ISTRUZIONI-v0.4.1.md`](releases/ISTRUZIONI-v0.4.1.md).
+[`releases/ISTRUZIONI-v0.4.2.md`](releases/ISTRUZIONI-v0.4.2.md).
 Dal setup 0.4.1 si può installare/aggiornare il plugin nel percorso standard
 dell'utente o in una cartella scelta; il percorso viene ricordato. Nessuna
 modifica automatica a REAPER o rimozione di copie da altre cartelle.
@@ -220,7 +237,7 @@ bridge Windows e rifiuto di un secondo publisher.
 Il validator ufficiale ha superato 47 test del plugin; segnala l'assenza del
 parametro bypass dedicato (il percorso è sempre trasparente, è presente il
 toggle della sola sorgente). Non è una prova acustica o di compatibilità REAPER reale.
-La suite Dart include ora **36 test unit/widget**, con controllo TLS della
+La suite Dart include ora **38 test unit/widget**, con controllo TLS della
 sessione e backend audio simulati. I test nativi verificano core, VST3 reale,
 trasporto UDP cifrato, manomissioni e prova dell'endpoint. Quattro test JVM
 verificano compatibilità CNG/JCE, replay/riordino, starvation e ricampionamento.

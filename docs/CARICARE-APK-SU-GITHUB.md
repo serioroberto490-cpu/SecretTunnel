@@ -1,7 +1,7 @@
 # Pubblicare manualmente Tunnel v0.3.0 su GitHub
 
-> **Versione successiva:** per i nuovi pacchetti **0.4.1+6**, incluso il setup
-> con VST3 facoltativo, seguire [`PUBBLICARE-v0.4.1.md`](PUBBLICARE-v0.4.1.md).
+> **Versione successiva:** per i pacchetti **0.4.3+8**, con diagnostica check mix,
+> seguire [`PUBBLICARE-v0.4.3.md`](PUBBLICARE-v0.4.3.md).
 > Questa pagina riguarda esclusivamente gli allegati precedenti **0.3.0**.
 > Se devi ancora pubblicare gli allegati 0.3.0, usa il commit **V0.3.0**
 > `f2d9f5b83f8f1a147ecad79c7318a96ab9e2a753`, non `main` dopo le modifiche audio.

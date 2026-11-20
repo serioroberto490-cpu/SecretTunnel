@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.3 — build 8 (pre-release sperimentale)
+
+- Diagnostica persistente sul PC e sul telefono per individuare lo stadio in cui si ferma il check mix.
+- Conferma UDP, pacchetti inviati/ricevuti e frame riprodotti visibili nell'app.
+- Errore esplicito se non arrivano pacchetti o l'uscita Android non avanza.
+
+## 0.4.2 — build 7 (pre-release sperimentale)
+
+- VST3: porta cliccabile, corsa breve, pose ON/OFF distinte e stato confermato dal processore della singola istanza.
+- Verifica stereo/48 kHz/realtime/bridge/progresso prima di dichiarare PRONTO; motivo esplicito quando non disponibile.
+- Diagnostica audio TLS/HTTP specifica, senza attribuire ogni errore a un plugin spento.
+- Porta Android legata direttamente al playback nativo confermato; preparazione distinta e reset dopo Stop/errore.
+- Nuovi setup con VST3 e APK, senza sostituire i pacchetti precedenti.
+
 ## 0.4.1 — build 6 (pre-release sperimentale)
 
 - Setup: opzione facoltativa per installare/aggiornare Tunnel Audio VST3 nel percorso standard dell'utente o in una cartella scelta.

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../core/mix_fault.dart';
+
 class MixEngineStatus {
   const MixEngineStatus({
     required this.active,
@@ -9,20 +11,31 @@ class MixEngineStatus {
     this.error,
     this.bufferMs = 0,
     this.missing = 0,
+    this.udpConfirmed = false,
+    this.packets = 0,
+    this.renderedFrames = 0,
   });
   factory MixEngineStatus.fromMap(Map<String, dynamic>? data) =>
       MixEngineStatus(
         active: data?['active'] == true,
         playing: data?['playing'] == true,
-        error: data?['error'] as String?,
+        error: data?['issue'] is String && (data!['issue'] as String).isNotEmpty
+            ? MixFault(data['issue'] as String).message
+            : data?['error'] as String?,
         bufferMs: data?['bufferMs'] as int? ?? 0,
         missing: data?['missing'] as int? ?? 0,
+        udpConfirmed: data?['udpConfirmed'] == true,
+        packets: data?['packets'] as int? ?? 0,
+        renderedFrames: data?['renderedFrames'] as int? ?? 0,
       );
   final bool active;
   final bool playing;
   final String? error;
   final int bufferMs;
   final int missing;
+  final bool udpConfirmed;
+  final int packets;
+  final int renderedFrames;
 }
 
 abstract class MixAudioPlatform {
@@ -60,14 +73,24 @@ class NativeMixAudio extends MixAudioPlatform {
     int port,
     Uint8List session,
     Uint8List key,
-  ) async =>
-      await _windows.invokeMethod<int>('mixStartSender', {
-        'host': host,
-        'port': port,
-        'session': session,
-        'key': key,
-      }) ??
-      (throw StateError('Avvio audio non riuscito'));
+  ) async {
+    try {
+      return await _windows.invokeMethod<int>('mixStartSender', {
+            'host': host,
+            'port': port,
+            'session': session,
+            'key': key,
+          }) ??
+          (throw const MixFault('mix_unavailable'));
+    } on PlatformException catch (error) {
+      throw MixFault(
+        MixFault.messages.containsKey(error.code)
+            ? error.code
+            : 'mix_unavailable',
+      );
+    }
+  }
+
   @override
   Future<MixEngineStatus> senderStatus() async => MixEngineStatus.fromMap(
     await _windows.invokeMapMethod<String, dynamic>('mixSenderStatus'),

@@ -1,5 +1,26 @@
 # Collaudo
 
+## Diagnostica check mix 0.4.3 build 8
+
+- Test Dart: richiesta accettata, ricezione di pacchetti prima del playback,
+  persistenza di contatori ed errore dopo la chiusura e azzeramento manuale.
+- Analisi Flutter senza problemi; validatore VST3 47/47 e CTest Release 3/3.
+- I contatori non attestano un segnale udibile. Ripetere la prova su REAPER e
+  telefono fisici e confrontare i due pannelli prima di cambiare tecnologia.
+
+## Diagnostica VST3/check mix 0.4.2 build 7
+
+- Analisi Flutter senza problemi e 38 test Dart superati, inclusi errori
+  specifici del controllo TLS e transizione grafica Android.
+- Validator ufficiale VST3 47/47 e CTest Release 3/3.
+- Editor reale caricato nel test: clic sulla porta, richiesta al component handler,
+  nessun PRONTO prima della conferma del processore, ON/OFF, 44,1 kHz e prefetch.
+- Seconda istanza reale: l'editor segnala bridge non disponibile invece di usare
+  lo stato della prima istanza. Test nativo per diagnosi disabled/rate/realtime.
+- Non è una diagnosi certa della precedente sessione dell'utente: l'errore HTTP
+  generico ne nascondeva la causa. Ripetere con tutte le parti aggiornate.
+- Rimangono collaudo grafico in REAPER fisico e prova acustica/Android schermo spento.
+
 ## Setup VST3 0.4.1 build 6
 
 - Compilati nuovi APK debug, app Windows Release e plugin 0.4.1.

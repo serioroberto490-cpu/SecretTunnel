@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 
 import '../platform/mix_audio.dart';
 import 'knock_pairing.dart' show KnockTransport;
 import 'mix_check_guard.dart';
+import 'mix_fault.dart';
 import 'models.dart';
 
 /// Authenticated control plane only. Keys are ephemeral, never persisted.
@@ -35,13 +38,45 @@ class MixSession extends ChangeNotifier {
   bool _starting = false;
   Future<void>? _stop;
   MixEngineStatus? status;
+  String? diagnosticError;
+  String? diagnosticPeer;
+  MixEngineStatus? diagnosticStatus;
+  bool requestAccepted = false;
+  String phase = '';
   Peer? get peer => _peer;
   bool get active => _peer != null || _starting;
   bool get receiving => _peer != null && _role == MixCheckRole.receiver;
+  bool isListeningTo(String id) =>
+      receiving &&
+      _peer?.id == id &&
+      status?.active == true &&
+      status?.playing == true;
   bool blocksFiles(String peerId) => _peer?.id == peerId;
 
   void _changed() {
     if (!_disposed) notifyListeners();
+  }
+
+  void _recordFailure(Object error) {
+    diagnosticError = switch (error) {
+      MixFault fault => fault.message,
+      SocketException() || TimeoutException() || HandshakeException() => 'Connessione al PC non riuscita: controlla che Tunnel sia aperto e sulla stessa rete.',
+      PlatformException(:final message) =>
+        message ?? 'Android non ha potuto avviare l’uscita audio.',
+      FormatException(:final message) => message,
+      _ => const MixFault('mix_unavailable').message,
+    };
+    _changed();
+  }
+
+  void clearDiagnostic() {
+    if (active) return;
+    diagnosticPeer = null;
+    diagnosticError = null;
+    diagnosticStatus = null;
+    requestAccepted = false;
+    phase = '';
+    _changed();
   }
 
   Uint8List _random(int length) {
@@ -58,14 +93,26 @@ class MixSession extends ChangeNotifier {
   }
 
   void _begin(Peer peer, MixCheckRole role) {
-    if (active || _stop != null) throw StateError('Audio già occupato');
+    if (active || _stop != null) throw const MixFault('mix_busy');
     if (!isTrusted(peer)) throw StateError('Dispositivo non associato');
-    final lease = guard.begin(peer.id, role: role);
+    late final MixCheckLease lease;
+    try {
+      lease = guard.begin(peer.id, role: role);
+    } on StateError {
+      throw MixFault(guard.lease != null ? 'mix_busy' : 'mix_transfer_busy');
+    }
     _peer = peer;
     _role = role;
     _lease = lease.id;
     _starting = true;
     status = null;
+    diagnosticStatus = null;
+    diagnosticError = null;
+    diagnosticPeer = peer.name;
+    requestAccepted = false;
+    phase = role == MixCheckRole.sender
+        ? 'Controllo sorgente REAPER'
+        : 'Preparazione uscita Android';
     _changed();
   }
 
@@ -95,6 +142,8 @@ class MixSession extends ChangeNotifier {
         throw StateError('Porta audio non valida');
       }
       _starting = false;
+      requestAccepted = true;
+      phase = 'In attesa di conferma UDP dal telefono';
       _watch();
       return {
         'request': body['request'],
@@ -107,8 +156,11 @@ class MixSession extends ChangeNotifier {
         'format': 'f32le',
         'protocol': 'tmx1',
       };
-    } on Object {
-      await stop();
+    } on Object catch (error) {
+      if (epoch == _epoch) {
+        _recordFailure(error);
+        await stop();
+      }
       rethrow;
     } finally {
       key.fillRange(0, key.length, 0);
@@ -119,12 +171,24 @@ class MixSession extends ChangeNotifier {
     if (!platform.canReceive) {
       throw StateError('Ascolto disponibile su Android');
     }
-    _begin(peer, MixCheckRole.receiver);
+    try {
+      _begin(peer, MixCheckRole.receiver);
+    } on MixFault catch (error) {
+      if (!active) {
+        clearDiagnostic();
+        diagnosticPeer = peer.name;
+        phase = 'Richiesta non avviata';
+        _recordFailure(error);
+      }
+      rethrow;
+    }
     final epoch = ++_epoch;
     Uint8List? key;
     try {
       final port = await platform.prepareReceiver();
       _check(epoch);
+      phase = 'Richiesta di ascolto inviata al PC';
+      _changed();
       final request = randomToken();
       final offer = await transport(
         host: peer.host,
@@ -165,6 +229,8 @@ class MixSession extends ChangeNotifier {
         throw const FormatException('Credenziali di sessione non valide');
       }
       _remoteSession = offer['id'] as String;
+      requestAccepted = true;
+      phase = 'In attesa dei pacchetti UDP dal PC';
       await platform.configureReceiver(
         peer.host,
         offer['port'] as int,
@@ -174,8 +240,11 @@ class MixSession extends ChangeNotifier {
       _check(epoch);
       _starting = false;
       _watch();
-    } on Object {
-      await stop();
+    } on Object catch (error) {
+      if (epoch == _epoch) {
+        _recordFailure(error);
+        await stop();
+      }
       rethrow;
     } finally {
       key?.fillRange(0, key.length, 0);
@@ -200,8 +269,19 @@ class MixSession extends ChangeNotifier {
       if (epoch != _epoch || _disposed) return;
       _check(epoch);
       status = current;
+      diagnosticStatus = current;
+      if (current.playing) {
+        phase = receiving
+            ? 'Uscita Android in riproduzione'
+            : 'Il telefono conferma la riproduzione';
+      } else if (receiving && current.packets > 0) {
+        phase = 'Pacchetti ricevuti, attendo l’uscita Android';
+      } else if (!receiving && current.udpConfirmed) {
+        phase = 'UDP confermato, attendo la riproduzione sul telefono';
+      }
       if (!current.active) {
         final error = current.error;
+        diagnosticError = error;
         await stop();
         if (error != null) onError(error);
         return;
@@ -223,10 +303,10 @@ class MixSession extends ChangeNotifier {
       _changed();
     } on Object {
       if (epoch == _epoch && !_disposed) {
+        diagnosticError =
+            'Check audio interrotto: controlla la sorgente e la rete locale.';
         await stop();
-        onError(
-          'Check audio interrotto: controlla la sorgente e la rete locale.',
-        );
+        onError(diagnosticError!);
       }
     } finally {
       _polling = false;
@@ -276,7 +356,18 @@ class MixSession extends ChangeNotifier {
         lease = _lease,
         role = _role;
     try {
-      if (role == MixCheckRole.sender) await platform.stopSender();
+      if (role == MixCheckRole.sender) {
+        if (requestAccepted) {
+          try {
+            final snapshot = await platform.senderStatus();
+            diagnosticStatus = snapshot;
+            diagnosticError ??= snapshot.error;
+          } on Object {
+            // A diagnostics failure must not prevent native shutdown.
+          }
+        }
+        await platform.stopSender();
+      }
       if (role == MixCheckRole.receiver) await platform.stopReceiver();
     } finally {
       if (lease != null) guard.finish(lease);
@@ -286,6 +377,7 @@ class MixSession extends ChangeNotifier {
       _remoteSession = null;
       _starting = false;
       status = null;
+      if (diagnosticError == null) phase = 'Ascolto terminato';
       _changed();
     }
     if (notifyRemote && oldPeer != null && remote != null) {

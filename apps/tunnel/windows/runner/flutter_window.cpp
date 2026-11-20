@@ -171,7 +171,8 @@ bool FlutterWindow::OnCreate() {
         const auto bound = mix_sender_.start(StringArgument(call, "host"),
             static_cast<int>(port), identity, secret);
         SecureZeroMemory(secret.data(), secret.size());
-        if (!bound) result->Error("mix_start", "Sorgente REAPER non disponibile o audio già occupato");
+        if (!bound) result->Error(tunnel_audio::issueCode(mix_sender_.status().issue),
+            "Avvio audio non disponibile");
         else result->Success(flutter::EncodableValue(bound));
       }
     } else if (call.method_name() == "mixStopSender") {
@@ -181,7 +182,11 @@ bool FlutterWindow::OnCreate() {
       const auto status = mix_sender_.status();
       result->Success(flutter::EncodableValue(flutter::EncodableMap{
         {flutter::EncodableValue("active"), flutter::EncodableValue(status.active)},
-        {flutter::EncodableValue("playing"), flutter::EncodableValue(status.playing)}
+        {flutter::EncodableValue("playing"), flutter::EncodableValue(status.playing)},
+        {flutter::EncodableValue("udpConfirmed"), flutter::EncodableValue(status.endpoint_confirmed)},
+        {flutter::EncodableValue("packets"), flutter::EncodableValue(static_cast<int64_t>(status.packets))},
+        {flutter::EncodableValue("issue"), flutter::EncodableValue(
+          std::string(tunnel_audio::issueCode(status.issue)))}
       }));
     } else if (call.method_name() == "mixSourceStatus") {
       // Metadata only. PCM is never marshalled over the Flutter UI channel.

@@ -10,6 +10,7 @@ import 'knock_pairing.dart';
 import 'models.dart';
 import 'mix_check_guard.dart';
 import 'mix_session.dart';
+import 'mix_fault.dart';
 import '../platform/mix_audio.dart';
 
 const discoveryPort = 45871;
@@ -481,6 +482,18 @@ class TunnelService extends ChangeNotifier {
       );
       final data = await _readJson(response);
       if (response.statusCode != 200) {
+        if (path.startsWith('/v1/mix/')) {
+          throw MixFault(
+            response.statusCode == 401
+                ? 'mix_unauthorized'
+                : response.statusCode == 404
+                ? 'mix_version'
+                : (data['code'] is String &&
+                          MixFault.messages.containsKey(data['code'])
+                      ? data['code'] as String
+                      : 'mix_unavailable'),
+          );
+        }
         throw HttpException(
           data['error'] as String? ?? 'Connessione rifiutata',
         );
@@ -702,10 +715,12 @@ class TunnelService extends ChangeNotifier {
       }
     } on Object catch (error) {
       try {
-        await _respond(request, 400, {
+        await _respond(request, error is MixFault ? 409 : 400, {
+          if (error is MixFault) 'code': error.code,
           'error': request.uri.path.startsWith('/v1/mix/')
-              ? 'Check audio non disponibile: abilita il VST e riproduci REAPER '
-                    'a 48 kHz, oppure attendi la fine dei trasferimenti già partiti.'
+              ? (error is MixFault
+                    ? error.message
+                    : const MixFault('mix_unavailable').message)
               : 'Trasferimento rifiutato o interrotto',
         });
       } on Object {

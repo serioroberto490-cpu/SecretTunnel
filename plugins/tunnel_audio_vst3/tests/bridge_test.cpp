@@ -12,6 +12,7 @@
 #include "public.sdk/source/vst/hosting/processdata.h"
 #include "pluginterfaces/vst/ivsteditcontroller.h"
 #include "pluginterfaces/gui/iplugview.h"
+#include "pluginterfaces/vst/ivstmessage.h"
 #include "tunnel_audio/windows_bridge.h"
 #include "tunnel_audio/windows_crypto.h"
 #include "tunnel_audio/windows_sender.h"
@@ -19,6 +20,26 @@
 void require(bool value, const char* message) {
   if (!value) { std::cerr << message << '\n'; std::exit(1); }
 }
+
+class EditHandler final : public Steinberg::Vst::IComponentHandler {
+ public:
+  double edited = -1;
+  Steinberg::tresult PLUGIN_API queryInterface(const Steinberg::TUID iid, void** obj) override {
+    QUERY_INTERFACE(iid, obj, Steinberg::FUnknown::iid, Steinberg::Vst::IComponentHandler)
+    QUERY_INTERFACE(iid, obj, Steinberg::Vst::IComponentHandler::iid, Steinberg::Vst::IComponentHandler)
+    *obj = nullptr; return Steinberg::kNoInterface;
+  }
+  Steinberg::uint32 PLUGIN_API addRef() override { return ++refs_; }
+  Steinberg::uint32 PLUGIN_API release() override { return --refs_; }
+  Steinberg::tresult PLUGIN_API beginEdit(Steinberg::Vst::ParamID) override { return Steinberg::kResultOk; }
+  Steinberg::tresult PLUGIN_API performEdit(Steinberg::Vst::ParamID, Steinberg::Vst::ParamValue value) override {
+    edited = value; return Steinberg::kResultOk;
+  }
+  Steinberg::tresult PLUGIN_API endEdit(Steinberg::Vst::ParamID) override { return Steinberg::kResultOk; }
+  Steinberg::tresult PLUGIN_API restartComponent(Steinberg::int32) override { return Steinberg::kResultOk; }
+ private:
+  Steinberg::uint32 refs_ = 1;
+};
 
 int main(int argc, char** argv) {
   using namespace Steinberg;
@@ -40,6 +61,12 @@ int main(int argc, char** argv) {
   require(component && controller, "Factory classes");
   require(component->initialize(&host) == kResultOk, "Initialize processor");
   require(controller->initialize(&host) == kResultOk, "Initialize controller");
+  EditHandler handler;
+  controller->setComponentHandler(&handler);
+  FUnknownPtr<IConnectionPoint> processor_connection(component), controller_connection(controller);
+  require(processor_connection && controller_connection, "Status connection interfaces");
+  processor_connection->connect(controller_connection);
+  controller_connection->connect(processor_connection);
   FUnknownPtr<IAudioProcessor> processor(component);
   require(processor != nullptr, "Audio processor interface");
   ProcessSetup setup{};
@@ -145,18 +172,92 @@ int main(int argc, char** argv) {
   auto* view = controller->createView(ViewType::kEditor);
   require(view != nullptr, "Create editor");
   const auto parent = CreateWindowExW(0, L"STATIC", L"Tunnel isolated view test",
-      WS_POPUP, 0, 0, 420, 280, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+      WS_POPUP, 0, 0, 520, 360, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
   require(parent != nullptr, "Create hidden editor host");
   require(view->attached(parent, kPlatformTypeHWND) == kResultOk, "Attach Win32 view");
-  controller->setParamNormalized(100, 1.0);
-  MSG message{};
-  while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
-    TranslateMessage(&message);
-    DispatchMessageW(&message);
-  }
   const auto child = GetWindow(parent, GW_CHILD);
   require(child != nullptr, "Editor child window");
-  for (int i = 0; i < 3; ++i) SendMessageW(child, WM_TIMER, 1, 0);
+  const auto pump = [] {
+    MSG message{};
+    while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+      TranslateMessage(&message); DispatchMessageW(&message);
+    }
+  };
+  const auto stateIs = [&](const wchar_t* expected) {
+    SendMessageW(child, WM_TIMER, 2, 0);
+    pump();
+    wchar_t caption[256]{};
+    GetWindowTextW(child, caption, 256);
+    if (std::wstring(caption).find(expected) == std::wstring::npos) {
+      std::wcerr << L"Unexpected editor status: " << caption << L'\n';
+      return false;
+    }
+    return true;
+  };
+  auto apply = [&](double value) {
+    ParameterChanges change;
+    auto* edit = change.addParameterData(id, parameter_index);
+    edit->addPoint(0, value, point_index);
+    data.inputParameterChanges = &change;
+    require(processor->process(data) == kResultOk, "Host applies editor parameter");
+    data.inputParameterChanges = nullptr;
+  };
+  controller->setParamNormalized(100, 0.0);
+  apply(0);
+  require(stateIs(L"DISABILITATO"), "Disabled editor pose/status");
+  SendMessageW(child, WM_LBUTTONUP, 0, MAKELPARAM(30, 30));
+  require(handler.edited == -1, "Click outside door must not toggle the source");
+  SendMessageW(child, WM_LBUTTONUP, 0, MAKELPARAM(330, 120));
+  require(handler.edited == 1 && controller->getParamNormalized(100) == 1,
+      "Click the door must enable the parameter through the host");
+  require(stateIs(L"IN ATTESA"), "Never claim ready before processor acknowledgement");
+  apply(1);
+  require(stateIs(L"PRONTO - sorgente"), "Acknowledged real-time stereo 48k source ready");
+  IPtr<IComponent> other_component;
+  IPtr<IEditController> other_controller;
+  for (const auto& info : factory.classInfos()) {
+    if (info.category() == kVstAudioEffectClass)
+      other_component = factory.createInstance<IComponent>(info.ID());
+    if (info.category() == kVstComponentControllerClass)
+      other_controller = factory.createInstance<IEditController>(info.ID());
+  }
+  other_component->initialize(&host);
+  other_controller->initialize(&host);
+  FUnknownPtr<IAudioProcessor> other_processor(other_component);
+  other_processor->setupProcessing(setup);
+  other_component->setActive(true);
+  other_processor->setProcessing(true);
+  FUnknownPtr<IConnectionPoint> other_p(other_component), other_c(other_controller);
+  other_p->connect(other_c); other_c->connect(other_p);
+  other_controller->setParamNormalized(100, 1);
+  auto* other_view = other_controller->createView(ViewType::kEditor);
+  const auto other_parent = CreateWindowExW(0, L"STATIC", L"Other instance",
+      WS_POPUP, 0, 0, 520, 360, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+  require(other_view && other_view->attached(other_parent, kPlatformTypeHWND) == kResultOk,
+      "Second instance editor");
+  pump();
+  wchar_t other_caption[256]{};
+  GetWindowTextW(GetWindow(other_parent, GW_CHILD), other_caption, 256);
+  require(std::wstring(other_caption).find(L"altra istanza") != std::wstring::npos,
+      "Second editor must not claim the first instance's readiness");
+  other_view->removed(); other_view->release(); DestroyWindow(other_parent);
+  other_p->disconnect(other_c); other_c->disconnect(other_p);
+  other_processor->setProcessing(false); other_component->setActive(false);
+  other_controller->terminate(); other_component->terminate();
+  data.processMode = kPrefetch;
+  apply(1);
+  require(stateIs(L"FX anticipativi"), "Editor must reject prefetch capture");
+  data.processMode = kRealtime;
+  setup.sampleRate = 44100;
+  processor->setupProcessing(setup);
+  apply(1);
+  require(stateIs(L"48000 Hz"), "Editor must explain wrong project sample rate");
+  setup.sampleRate = 48000;
+  processor->setupProcessing(setup);
+  apply(1);
+  for (int i = 0; i < 8; ++i) SendMessageW(child, WM_TIMER, 1, 0);
+  SendMessageW(child, WM_LBUTTONUP, 0, MAKELPARAM(330, 120));
+  require(handler.edited == 0 && stateIs(L"DISABILITATO"), "Door disables source again");
   UpdateWindow(child);
   require(view->removed() == kResultOk, "Remove view and stop timers");
   view->release();
@@ -166,6 +267,9 @@ int main(int argc, char** argv) {
   require(shared->source_alive.load() == 0, "Closing plugin clears source metadata");
   UnmapViewOfFile(shared);
   CloseHandle(mapping);
+  processor_connection->disconnect(controller_connection);
+  controller_connection->disconnect(processor_connection);
+  controller->setComponentHandler(nullptr);
   controller->terminate();
   component->terminate();
   std::cout << "OK: real VST3 -> shared PCM -> encrypted UDP, transparent output, prefetch guard, editor lifecycle\n";

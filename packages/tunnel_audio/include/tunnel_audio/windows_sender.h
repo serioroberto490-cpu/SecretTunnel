@@ -2,12 +2,15 @@
 #include <memory>
 #include <string>
 #include "wire.h"
+#include "source_issue.h"
 
 namespace tunnel_audio {
 struct SenderStatus {
   bool active = false;
   bool playing = false;
   std::uint64_t packets = 0;
+  SourceIssue issue = SourceIssue::none;
+  bool endpoint_confirmed = false;
 };
 class WindowsSender {
  public:

@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tunnel/core/identity.dart';
 import 'package:tunnel/core/mix_check_guard.dart';
+import 'package:tunnel/core/mix_fault.dart';
 import 'package:tunnel/core/tunnel_service.dart';
 import 'package:tunnel/platform/mix_audio.dart';
 
@@ -17,6 +18,10 @@ class TestAudio extends MixAudioPlatform {
   bool sender = false, receiver = false, playing = false;
   int starts = 0;
   bool failConfigure = false;
+  String? startIssue;
+  String? receiverError;
+  int receivedPackets = 0;
+  int renderedFrames = 0;
   String? host;
   Uint8List? key, session;
   @override
@@ -26,6 +31,7 @@ class TestAudio extends MixAudioPlatform {
     Uint8List session,
     Uint8List key,
   ) async {
+    if (startIssue != null) throw MixFault(startIssue!);
     this.host = host;
     this.key = Uint8List.fromList(key);
     this.session = Uint8List.fromList(session);
@@ -62,8 +68,14 @@ class TestAudio extends MixAudioPlatform {
   }
 
   @override
-  Future<MixEngineStatus> receiverStatus() async =>
-      MixEngineStatus(active: receiver, playing: playing, bufferMs: 152);
+  Future<MixEngineStatus> receiverStatus() async => MixEngineStatus(
+    active: receiver,
+    playing: playing,
+    bufferMs: 152,
+    error: receiverError,
+    packets: receivedPackets,
+    renderedFrames: renderedFrames,
+  );
   @override
   Future<void> stopReceiver() async {
     receiver = false;
@@ -117,12 +129,19 @@ void main() {
     expect(senderNative.host, '127.0.0.1');
     expect(pc.mixCheck.lease!.phase, MixCheckPhase.preparing);
     expect(phone.mixCheck.isListening(pc.id), isFalse);
+    expect(phone.audio.isListeningTo(pc.id), isFalse);
+    expect(phone.audio.requestAccepted, isTrue);
+    receiverNative.receivedPackets = 59;
+    await phone.audio.refresh();
+    expect(phone.audio.diagnosticStatus?.packets, 59);
+    expect(phone.audio.phase, contains('attendo l’uscita'));
     final firstKey = Uint8List.fromList(senderNative.key!);
     senderNative.playing = true;
     receiverNative.playing = true;
     await pc.audio.refresh();
     await phone.audio.refresh();
     expect(phone.mixCheck.isListening(pc.id), isTrue);
+    expect(phone.audio.isListeningTo(pc.id), isTrue);
     expect(pc.mixCheck.isListening(phone.id), isTrue);
     final file = File('${directory.path}/prova.txt');
     await file.writeAsString('Il file non deve competere con il mix');
@@ -151,15 +170,81 @@ void main() {
     await phone.audio.listen(sourcePeer);
     expect(senderNative.key, isNot(firstKey));
     receiverNative.receiver = false;
+    receiverNative.receiverError = 'Uscita audio Android bloccata';
+    receiverNative.renderedFrames = 128;
     await phone.audio.refresh();
     await until(() => !pc.audio.active);
     expect(phone.audio.active, isFalse);
+    expect(phone.audio.diagnosticError, 'Uscita audio Android bloccata');
+    expect(phone.audio.diagnosticStatus?.renderedFrames, 128);
+    phone.audio.clearDiagnostic();
+    expect(phone.audio.diagnosticError, isNull);
     receiverNative.failConfigure = true;
     await expectLater(phone.audio.listen(sourcePeer), throwsStateError);
     await until(() => !pc.audio.active);
     expect(phone.mixCheck.lease, isNull);
     expect(receiverNative.receiver, isFalse);
+    expect(phone.audio.isListeningTo(pc.id), isFalse);
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('Errore HTTP audio distingue condizioni VST senza esporre eccezioni o chiavi', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'tunnel-mix-fault-',
+    );
+    final native = TestAudio(canSend: true);
+    final receiver = TestAudio(canReceive: true);
+    final pc = TunnelService(
+      root: Directory('${directory.path}/pc'),
+      secrets: MemorySecretStore(),
+      preferredPort: 0,
+      discovery: false,
+      audioPlatform: native,
+    );
+    final phone = TunnelService(
+      root: Directory('${directory.path}/phone'),
+      secrets: MemorySecretStore(),
+      preferredPort: 0,
+      discovery: false,
+      audioPlatform: receiver,
+    );
+    addTearDown(() async {
+      await phone.shutdown();
+      await pc.shutdown();
+      await directory.delete(recursive: true);
+    });
+    await pc.initialize();
+    await phone.initialize();
+    await phone.pair(pc.createInvitation('127.0.0.1').link);
+    for (final code in [
+      'mix_source_disabled',
+      'mix_source_rate',
+      'mix_source_realtime',
+      'mix_source_occupied',
+      'private-detail-not-allowed',
+    ]) {
+      native.startIssue = code;
+      await expectLater(
+        phone.audio.listen(phone.peers.single),
+        throwsA(
+          isA<MixFault>().having(
+            (e) => e.code,
+            'code',
+            code == 'private-detail-not-allowed' ? 'mix_unavailable' : code,
+          ),
+        ),
+      );
+      expect(pc.audio.active, isFalse);
+      expect(phone.audio.active, isFalse);
+      expect(receiver.receiver, isFalse);
+      expect(phone.audio.diagnosticError, isNotNull);
+      expect(phone.audio.requestAccepted, isFalse);
+      expect(phone.mixCheck.lease, isNull);
+    }
+    expect(
+      const MixFault('mix_source_disabled').toString(),
+      isNot(contains('HttpException')),
+    );
+  });
 
   test('Un chiamante non autorizzato non apre il sender nativo', () async {
     final directory = await Directory.systemTemp.createTemp('tunnel-mix-auth-');

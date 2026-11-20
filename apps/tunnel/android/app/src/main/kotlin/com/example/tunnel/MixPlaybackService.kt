@@ -23,6 +23,8 @@ class MixPlaybackService : Service() {
         @Volatile private var instance: MixPlaybackService? = null
         private var ready: ((Result<Int>) -> Unit)? = null
         @Volatile private var lastError: String? = null
+        private var lastPackets = 0L
+        private var lastRendered = 0L
 
         fun prepare(context: Context, callback: (Result<Int>) -> Unit) {
             if (instance != null || ready != null) {
@@ -30,6 +32,8 @@ class MixPlaybackService : Service() {
                 return
             }
             lastError = null
+            lastPackets = 0
+            lastRendered = 0
             ready = callback
             try {
                 ContextCompat.startForegroundService(context,
@@ -61,6 +65,8 @@ class MixPlaybackService : Service() {
                 "playing" to (service?.playing?.get() == true),
                 "missing" to (service?.buffer?.missing ?: 0L),
                 "bufferMs" to ((service?.buffer?.bufferedFrames() ?: 0) / 48),
+                "packets" to (service?.received?.get() ?: lastPackets),
+                "renderedFrames" to (service?.rendered?.get() ?: lastRendered),
                 "error" to lastError
             )
         }
@@ -70,6 +76,7 @@ class MixPlaybackService : Service() {
     private val running = AtomicBoolean(false)
     private val playing = AtomicBoolean(false)
     private val rendered = AtomicLong(0)
+    private val received = AtomicLong(0)
     private val lastAudio = AtomicLong(0)
     private val buffer = MixBuffer()
     @Volatile private var socket: DatagramSocket? = null
@@ -199,7 +206,10 @@ class MixPlaybackService : Service() {
                 while (running.get()) {
                     val now = SystemClock.elapsedRealtime()
                     if (now - invalidWindow >= 1000) { invalid = 0; invalidWindow = now }
-                    if (now - started > 10000 && !playing.get()) error("Nessuna riproduzione audio")
+                    if (now - started > 10000 && !playing.get()) {
+                        if (received.get() == 0L) error("Nessun pacchetto audio ricevuto: controlla sul PC la conferma UDP.")
+                        error("Pacchetti ricevuti, ma l’uscita Android non ha avviato la riproduzione.")
+                    }
                     val last = lastAudio.get()
                     if (last > 0 && now - last > 3000) error("Flusso audio interrotto")
                     if (now - lastHeartbeat >= 500) {
@@ -213,7 +223,10 @@ class MixPlaybackService : Service() {
                         if (invalid >= 100) { Thread.sleep(5); continue }
                         val decoded = codec.decryptAudio(bytes, packet.length)
                         if (decoded == null) { invalid++; continue }
-                        if (buffer.offer(decoded.first, decoded.second)) lastAudio.set(now)
+                        if (buffer.offer(decoded.first, decoded.second)) {
+                            received.incrementAndGet()
+                            lastAudio.set(now)
+                        }
                     } catch (_: SocketTimeoutException) { /* feedback and watchdog */ }
                 }
             } catch (error: Exception) {
@@ -266,7 +279,10 @@ class MixPlaybackService : Service() {
                         // never leave a worker stuck in a blocking write.
                         val count = output.write(floats, offset, floats.size - offset, AudioTrack.WRITE_NON_BLOCKING)
                         check(count >= 0) { "Riproduzione audio interrotta" }
-                        if (count == 0) { Thread.sleep(2); continue }
+                        if (count == 0) {
+                            check(SystemClock.elapsedRealtime() - lastProgress < 3000) { "Uscita audio Android bloccata" }
+                            Thread.sleep(2); continue
+                        }
                         offset += count
                     }
                     val head = output.playbackHeadPosition.toLong() and 0xffffffffL
@@ -323,7 +339,11 @@ class MixPlaybackService : Service() {
         wake = null
         try { wifi?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
         wifi = null
-        if (instance === this) instance = null
+        if (instance === this) {
+            lastPackets = received.get()
+            lastRendered = rendered.get()
+            instance = null
+        }
         ready?.invoke(Result.failure(IllegalStateException("Preparazione annullata")))
         ready = null
         stopForeground(STOP_FOREGROUND_REMOVE)

@@ -11,6 +11,7 @@ class BathroomDoor extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.receivingMix = false,
+    this.preparingMix = false,
     super.key,
   }) : deviceName = null,
        available = null;
@@ -21,20 +22,24 @@ class BathroomDoor extends StatelessWidget {
     super.key,
   }) : peer = null,
        receivingMix = false,
+       preparingMix = false,
        selected = false;
   final Peer? peer;
   final String? deviceName;
   final bool? available;
   final bool selected;
   final bool receivingMix;
+  final bool preparingMix;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final online = peer?.online ?? available!;
+    final online = receivingMix || preparingMix || (peer?.online ?? available!);
     final name = peer?.name ?? deviceName!;
     final status = receivingMix && online
         ? 'In ascolto · check mix'
+        : preparingMix
+        ? 'Collegamento audio…'
         : peer == null
         ? 'Da associare · Bussa'
         : online
@@ -64,11 +69,23 @@ class BathroomDoor extends StatelessWidget {
             child: Column(
               children: [
                 SizedBox(
+                  key: ValueKey(
+                    receivingMix
+                        ? 'mix-door-open'
+                        : preparingMix
+                        ? 'mix-door-preparing'
+                        : 'mix-door-idle',
+                  ),
                   height: 184,
                   width: double.infinity,
                   child: RepaintBoundary(
                     child: CustomPaint(
-                      painter: _DoorPainter(online, selected, receivingMix),
+                      painter: _DoorPainter(
+                        online,
+                        selected,
+                        receivingMix,
+                        preparingMix,
+                      ),
                     ),
                   ),
                 ),
@@ -116,10 +133,16 @@ class BathroomDoor extends StatelessWidget {
 }
 
 class _DoorPainter extends CustomPainter {
-  const _DoorPainter(this.online, this.selected, this.receivingMix);
+  const _DoorPainter(
+    this.online,
+    this.selected,
+    this.receivingMix,
+    this.preparingMix,
+  );
   final bool online;
   final bool selected;
   final bool receivingMix;
+  final bool preparingMix;
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
@@ -221,6 +244,12 @@ class _DoorPainter extends CustomPainter {
       Rect.fromLTWH(14, h - 14, right - 24, 5),
       Paint()..color = const Color(0xff080e13),
     );
+    if (preparingMix) {
+      canvas.drawRect(
+        Rect.fromLTWH(w - 20, 8, 10, h - 10),
+        Paint()..color = const Color(0xff78bfff),
+      );
+    }
   }
 
   void _paintListening(Canvas canvas, Size size) {
@@ -313,5 +342,6 @@ class _DoorPainter extends CustomPainter {
   bool shouldRepaint(_DoorPainter oldDelegate) =>
       online != oldDelegate.online ||
       selected != oldDelegate.selected ||
-      receivingMix != oldDelegate.receivingMix;
+      receivingMix != oldDelegate.receivingMix ||
+      preparingMix != oldDelegate.preparingMix;
 }

@@ -10,8 +10,8 @@ import 'package:open_filex/open_filex.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'core/models.dart';
+import 'platform/mix_source.dart';
 import 'core/tunnel_service.dart';
-import 'core/mix_check_guard.dart';
 import 'platform/desktop.dart';
 import 'platform/app_metadata.dart';
 import 'platform/apk_installer.dart';
@@ -77,6 +77,24 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
   bool dragOver = false;
   final preparedExports = <String, Future<String>>{};
   String? shownMessage;
+  String? mixSourceDiagnostic;
+
+  Future<void> checkMixSource() async {
+    final source = await const MixSourceProbe().read();
+    if (!mounted) return;
+    setState(
+      () => mixSourceDiagnostic = !source.available
+          ? 'VST3 non rilevato'
+          : !source.enabled
+          ? 'VST3 rilevato, sorgente disabilitata'
+          : source.sampleRate != 48000
+          ? 'Frequenza rilevata: ${source.sampleRate} Hz (servono 48.000 Hz)'
+          : !source.realtime
+          ? 'Nessun processing in tempo reale rilevato'
+          : 'VST3 abilitato · 48 kHz realtime rilevato. Controlla PRONTO nel plugin.',
+    );
+  }
+
   final selected = <String>{};
   final drafts = <_Draft>[];
   final apkInstaller = ApkInstaller();
@@ -562,7 +580,20 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
                         style: const TextStyle(color: accentBlue),
                       ),
                       const SizedBox(height: 24),
-                      if (service.audio.active)
+                      if (service.audioPlatform.canSend)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            TextButton(
+                              onPressed: () => guard(checkMixSource),
+                              child: const Text('Verifica sorgente REAPER'),
+                            ),
+                            if (mixSourceDiagnostic case final source?)
+                              Text('Ultima verifica: $source'),
+                          ],
+                        ),
+                      if (service.audio.active ||
+                          service.audio.diagnosticPeer != null)
                         Card(
                           child: Padding(
                             padding: const EdgeInsets.all(16),
@@ -570,16 +601,33 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Check mix · ${service.audio.peer?.name ?? "Preparazione"}',
+                                  'Check mix · ${service.audio.diagnosticPeer ?? "Preparazione"}',
                                 ),
                                 Text(
                                   service.audio.status?.playing == true
                                       ? '${service.audio.receiving ? "In ascolto" : "Telefono in ascolto"} · PCM 48 kHz stereo'
-                                      : 'Preparazione del flusso audio…',
+                                      : service.audio.phase,
                                 ),
-                                const Text(
-                                  'File sulla coppia in attesa · nessun retry automatico',
+                                if (service.audio.diagnosticError
+                                    case final error?)
+                                  SelectableText('Ultimo errore: $error'),
+                                Text(
+                                  'Richiesta HTTPS: ${service.audio.requestAccepted ? "accettata" : "non ancora confermata"}',
                                 ),
+                                if (service.audioPlatform.canSend)
+                                  Text(
+                                    'UDP: ${service.audio.diagnosticStatus?.udpConfirmed == true ? "telefono confermato" : "non confermato"} · '
+                                    'pacchetti inviati: ${service.audio.diagnosticStatus?.packets ?? 0}',
+                                  ),
+                                if (service.audioPlatform.canReceive)
+                                  Text(
+                                    'Pacchetti ricevuti: ${service.audio.diagnosticStatus?.packets ?? 0} · '
+                                    'frame riprodotti: ${service.audio.diagnosticStatus?.renderedFrames ?? 0}',
+                                  ),
+                                if (service.audio.active)
+                                  const Text(
+                                    'File sulla coppia in attesa · nessun retry automatico',
+                                  ),
                                 if (service.audio.receiving &&
                                     service.audio.status != null)
                                   Text(
@@ -591,10 +639,16 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
                                     'Rete instabile: eventuali scatti '
                                     'potrebbero non appartenere al mix.',
                                   ),
-                                TextButton(
-                                  onPressed: () => guard(service.audio.stop),
-                                  child: const Text('Interrompi check'),
-                                ),
+                                if (service.audio.active)
+                                  TextButton(
+                                    onPressed: () => guard(service.audio.stop),
+                                    child: const Text('Interrompi check'),
+                                  )
+                                else
+                                  TextButton(
+                                    onPressed: service.audio.clearDiagnostic,
+                                    child: const Text('Chiudi diagnostica'),
+                                  ),
                               ],
                             ),
                           ),
@@ -707,9 +761,11 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
               children: [
                 BathroomDoor(
                   peer: peer,
-                  receivingMix:
-                      service.mixCheck.lease?.role == MixCheckRole.receiver &&
-                      service.mixCheck.isListening(peer.id),
+                  receivingMix: service.audio.isListeningTo(peer.id),
+                  preparingMix:
+                      service.audio.receiving &&
+                      service.audio.peer?.id == peer.id &&
+                      !service.audio.isListeningTo(peer.id),
                   selected: selected.contains(peer.id),
                   onTap: () => setState(() {
                     if (!selected.add(peer.id)) selected.remove(peer.id);
@@ -721,11 +777,6 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
                         ? null
                         : () => guard(() async {
                             await service.probe(peer);
-                            if (!peer.canSendMix) {
-                              throw StateError(
-                                'Aggiorna Tunnel sul PC per usare il check mix',
-                              );
-                            }
                             await service.audio.listen(peer);
                           }),
                     icon: const Icon(Icons.headphones),

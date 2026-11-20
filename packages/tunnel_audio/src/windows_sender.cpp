@@ -14,6 +14,8 @@ struct WindowsSender::State {
   std::atomic<bool> active{false};
   std::atomic<bool> playing{false};
   std::atomic<std::uint64_t> packets{0};
+  std::atomic<SourceIssue> issue{SourceIssue::none};
+  std::atomic<bool> endpoint_confirmed{false};
   std::thread worker;
 };
 WindowsSender::WindowsSender() : state_(std::make_unique<State>()) {}
@@ -24,12 +26,22 @@ void WindowsSender::stop() {
   state_->playing.store(false);
 }
 SenderStatus WindowsSender::status() const {
-  return {state_->active.load(), state_->playing.load(), state_->packets.load()};
+  return {state_->active.load(), state_->playing.load(), state_->packets.load(),
+      state_->issue.load(), state_->endpoint_confirmed.load()};
 }
 int WindowsSender::start(const std::string& ipv4, int port,
                          const SessionId& session, const SessionKey& key) {
-  if (state_->active.load() || port < 1 || port > 65535) return 0;
+  if (state_->active.load()) { state_->issue.store(SourceIssue::occupied); return 0; }
+  if (port < 1 || port > 65535) return 0;
   stop();
+  state_->endpoint_confirmed.store(false);
+  state_->packets.store(0);
+  WindowsBridge observer;
+  const bool visible = observer.openObserver();
+  const auto issue = sourceIssue(visible ? observer.get() : nullptr);
+  state_->issue.store(issue);
+  if (issue != SourceIssue::none) return 0;
+  state_->issue.store(SourceIssue::network);
   WSADATA data{};
   if (WSAStartup(MAKEWORD(2, 2), &data) != 0) return 0;
   const auto socket = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
@@ -49,11 +61,14 @@ int WindowsSender::start(const std::string& ipv4, int port,
   }
   auto bridge = std::make_unique<WindowsBridge>();
   if (!bridge->openConsumer()) {
+    const auto changed = sourceIssue(observer.get());
+    state_->issue.store(changed == SourceIssue::none ? SourceIssue::occupied : changed);
     closesocket(socket); WSACleanup(); return 0;
   }
   auto crypto = std::make_unique<PacketCrypto>(key);
   if (!crypto->ready()) { closesocket(socket); WSACleanup(); return 0; }
   state_->packets.store(0);
+  state_->issue.store(SourceIssue::none);
   state_->playing.store(false);
   state_->active.store(true);
   try {
@@ -73,13 +88,21 @@ int WindowsSender::start(const std::string& ipv4, int port,
       std::array<std::uint8_t, 9> plain{};
       while (state_->active.load()) {
         const auto now = Clock::now();
+        const auto source_issue = sourceIssue(capture);
+        if (source_issue != SourceIssue::none) {
+          state_->issue.store(source_issue); break;
+        }
+        if (now - last_frames > std::chrono::seconds(3)) {
+          state_->issue.store(SourceIssue::stalled); break;
+        }
         if (now - last_heartbeat > std::chrono::seconds(5) ||
             (!state_->playing.load() && now - started > std::chrono::seconds(10)) ||
-            now - last_frames > std::chrono::seconds(3) ||
-            !capture->source_alive.load() || !capture->source_enabled.load() ||
-            !capture->realtime.load() || capture->sample_rate.load() != 48000 ||
-            (authenticated && !capture->listener_attached.load()) ||
-            capture->ring.dropped() != initial_drops) break;
+            (authenticated && !capture->listener_attached.load())) {
+          state_->issue.store(SourceIssue::network); break;
+        }
+        if (capture->ring.dropped() != initial_drops) {
+          state_->issue.store(SourceIssue::overflow); break;
+        }
         const auto latest = capture->processed_frames.load();
         if (latest != processed) { processed = latest; last_frames = now; }
         // Drain at most 8 feedback packets per turn, including hostile traffic.
@@ -102,6 +125,7 @@ int WindowsSender::start(const std::string& ipv4, int port,
             capture->listener_attached.store(1, std::memory_order_release);
           }
           authenticated = true; heartbeat_sequence = seq; last_heartbeat = now;
+          state_->endpoint_confirmed.store(true);
           const auto rendered = get64(plain.data() + 1);
           state_->playing.store(plain[0] == 1 && rendered > played_frames);
           played_frames = rendered;

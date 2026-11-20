@@ -70,6 +70,18 @@ int main() {
   capture->source_enabled.store(1); capture->sample_rate.store(48000);
   capture->realtime.store(1);
   WindowsSender sender;
+  capture->source_enabled.store(0);
+  require(sender.start("127.0.0.1", ntohs(local.sin_port), session, key) == 0 &&
+      sender.status().issue == SourceIssue::disabled, "disabled source diagnosis");
+  capture->source_enabled.store(1);
+  capture->sample_rate.store(44100);
+  require(sender.start("127.0.0.1", ntohs(local.sin_port), session, key) == 0 &&
+      sender.status().issue == SourceIssue::rate, "wrong-rate diagnosis");
+  capture->sample_rate.store(48000);
+  capture->realtime.store(0);
+  require(sender.start("127.0.0.1", ntohs(local.sin_port), session, key) == 0 &&
+      sender.status().issue == SourceIssue::realtime, "prefetch/offline diagnosis");
+  capture->realtime.store(1);
   const int sender_port = sender.start("127.0.0.1", ntohs(local.sin_port), session, key);
   require(sender_port != 0, "sender start");
   require(capture->listener_attached.load() == 0, "audio before endpoint authentication");
