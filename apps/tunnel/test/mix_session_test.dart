@@ -18,6 +18,9 @@ class TestAudio extends MixAudioPlatform {
   bool sender = false, receiver = false, playing = false;
   int starts = 0;
   bool failConfigure = false;
+  bool vstPresent = false;
+  @override
+  Future<bool> sourcePresent() async => vstPresent;
   String? startIssue;
   String? receiverError;
   int receivedPackets = 0;
@@ -122,6 +125,23 @@ void main() {
     final sourcePeer = phone.peers.single;
     await phone.probe(sourcePeer);
     expect(sourcePeer.canSendMix, isTrue);
+    expect(
+      sourcePeer.showMixListen,
+      isFalse,
+      reason: 'Windows da solo non è una sorgente VST3',
+    );
+    senderNative.vstPresent = true;
+    await phone.probe(sourcePeer);
+    expect(sourcePeer.showMixListen, isTrue);
+    senderNative.vstPresent = false;
+    await phone.probe(sourcePeer);
+    expect(
+      sourcePeer.online,
+      isTrue,
+      reason: 'La presenza VST non cambia quella file',
+    );
+    expect(sourcePeer.showMixListen, isFalse);
+    senderNative.vstPresent = true;
     expect(senderNative.starts, 0, reason: 'La scoperta non avvia audio');
     await phone.audio.listen(sourcePeer);
     expect(senderNative.key, receiverNative.key);
@@ -134,7 +154,7 @@ void main() {
     receiverNative.receivedPackets = 59;
     await phone.audio.refresh();
     expect(phone.audio.diagnosticStatus?.packets, 59);
-    expect(phone.audio.phase, contains('attendo l’uscita'));
+    expect(phone.audio.phase, contains('carico il buffer'));
     final firstKey = Uint8List.fromList(senderNative.key!);
     senderNative.playing = true;
     receiverNative.playing = true;

@@ -9,6 +9,14 @@ richiesta HTTPS, prova UDP sul sender, pacchetti inviati/ricevuti e contatore
 del player Android. Questi contatori non misurano il livello del segnale.
 Per interpretare i risultati: [istruzioni 0.4.3](releases/ISTRUZIONI-v0.4.3.md).
 
+Dalla 0.4.6, i contatori sono raccolti sotto
+**Dettagli tecnici**, chiusi per impostazione predefinita. Durante il check
+restano visibili stato, eventuale errore e Stop. **Ascolta mix** compare sotto
+un PC associato e online solo quando il suo probe HTTPS autenticato conferma
+il VST3 presente. La presenza non implica che la sorgente sia abilitata o
+pronta; il collegamento verifica ancora tutte le condizioni all'avvio.
+Per la visibilità automatica servono le versioni aggiornate su PC e telefono.
+
 La 0.4.2 distingue richiesta di abilitazione e stato confermato del processore.
 Clic sulla porta nel VST3: breve corsa, poi posa statica. Omino fuori = OFF;
 porta blu e **PRONTO** = sorgente effettivamente disponibile; ambra = motivo da
@@ -41,7 +49,7 @@ Implementato:
 - Sender nativo Windows: UDP IPv4, AES-256-GCM CNG, chiavi effimere negoziate
   soltanto su HTTPS autenticato con le associazioni esistenti.
 - Ricevitore Android: AES-GCM JCE, coda di riordino limitata, buffer iniziale
-  di 57 pacchetti / 152 ms, compensazione del clock con sinc a 32 tap / 1024 fasi.
+  di circa 2 secondi dalla 0.4.5, compensazione del clock con sinc a 32 tap / 1024 fasi.
 - Player `AudioTrack` PCM float stereo su worker Android, senza passare campioni
   a Flutter. Scelta mirata all'ascolto del mix, non al monitoring live: Oboe non
   è una dipendenza del prototipo corrente.
@@ -58,7 +66,7 @@ Implementato:
 3. Misure della latenza reale, stabilità di lunga durata, CPU e batteria.
 4. Prova Wi-Fi senza Internet, congestione, perdita pacchetti, revoca,
    Stop dalla notifica e corretto rilascio dei lock.
-5. Eventuali regolazioni del buffer sulla base delle misure: ora è fisso a 152 ms,
+5. Eventuali regolazioni del buffer sulla base delle misure: ora è fisso a circa 2 s,
    non è ancora un'impostazione modificabile dall'utente.
 
 La cattura generale dell'audio Windows via WASAPI, più sorgenti e più ricevitori
@@ -183,8 +191,18 @@ La compensazione dei clock usa un ricampionamento adattivo di qualità, entro
 Non ci sono EQ, AGC o normalizzazione aggiunti; DSP/mixer del telefono possono
 comunque modificare il suono.
 
-I pacchetti persi generano brevi blocchi di silenzio, contati nella UI; dopo
-32 blocchi consecutivi mancanti si interrompe, invece di far crescere il ritardo.
+I pacchetti persi generano brevi blocchi di silenzio, contati nella UI. Fino alla
+0.4.4, oltre 32 blocchi mancanti di fila interrompono subito il check con
+“Wi-Fi instabile”: il messaggio non distingue perdita di rete e sorgente ferma.
+Dalla 0.4.5, dopo quel limite il player mette in pausa,
+scarta l'audio già accodato nell'uscita e accumula circa **2 secondi** di campioni
+(750 pacchetti) sia al primo avvio sia alla ripresa. Un breve tratto iniziale
+contiguo è richiesto; perdite isolate successive non impediscono il prebuffer.
+La coda non supera 4 secondi, il tentativo di ricarica non supera 4 secondi e
+l'assenza di nuovi pacchetti per 3 secondi chiude la sessione. Se la ricarica
+riesce, il player riprende nella stessa sessione;
+se non la riceve, termina mostrando l'errore. Nessun nuovo tentativo di sessione
+e nessun riavvio automatico dopo Stop.
 Non c'è ancora FEC. In presenza di perdite, eventuali scatti non vanno attribuiti
 automaticamente al mix originale.
 

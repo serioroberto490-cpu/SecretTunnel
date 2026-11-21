@@ -65,7 +65,8 @@ class MainActivity : FlutterActivity() {
                         else -> result.notImplemented()
                     }
                 } catch (error: Exception) {
-                    result.error("mix_audio", error.message ?: "Errore audio", null)
+                    result.error("mix_audio", error.message ?:
+                        "Operazione audio non riuscita (${call.method}: ${error.javaClass.simpleName}).", null)
                 }
             }
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tunnel/files")

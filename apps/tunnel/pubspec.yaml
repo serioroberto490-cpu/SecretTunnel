@@ -1,7 +1,7 @@
 name: tunnel
 description: Scambio locale di file tra Android e Windows.
 publish_to: none
-version: 0.4.3+8
+version: 0.4.6+11
 
 environment:
   sdk: '>=3.14.0 <4.0.0'

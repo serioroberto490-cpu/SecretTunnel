@@ -4,6 +4,7 @@
 #include <atomic>
 #include <chrono>
 #include <limits>
+#include <optional>
 #include <thread>
 #include "tunnel_audio/windows_sender.h"
 #include "tunnel_audio/windows_bridge.h"
@@ -76,12 +77,13 @@ int WindowsSender::start(const std::string& ipv4, int port,
         bridge = std::move(bridge), crypto = std::move(crypto)] {
       using Clock = std::chrono::steady_clock;
       const auto started = Clock::now();
-      auto last_heartbeat = started, last_frames = started;
+       auto last_heartbeat = started, last_frames = started;
+       std::optional<Clock::time_point> realtime_gap;
       auto* capture = bridge->get();
       auto processed = capture->processed_frames.load();
       const auto initial_drops = capture->ring.dropped();
       std::uint64_t sequence = 0, heartbeat_sequence = 0, played_frames = 0;
-      bool authenticated = false;
+       bool authenticated = false, has_played = false;
       std::array<float, kPacketFrames * 2> pcm{};
       std::array<std::uint8_t, kDatagramBytes> packet{};
       std::array<std::uint8_t, 128> feedback{};
@@ -89,22 +91,33 @@ int WindowsSender::start(const std::string& ipv4, int port,
       while (state_->active.load()) {
         const auto now = Clock::now();
         const auto source_issue = sourceIssue(capture);
-        if (source_issue != SourceIssue::none) {
-          state_->issue.store(source_issue); break;
-        }
-        if (now - last_frames > std::chrono::seconds(3)) {
+         const bool realtime = source_issue == SourceIssue::none;
+         if (source_issue == SourceIssue::realtime) {
+           // Keep the connection during a short DAW transport transition,
+           // but never send or retain queued PCM while capture is invalid.
+           if (!realtime_gap) realtime_gap = now;
+           capture->ring.discard();
+           if (now - *realtime_gap >= std::chrono::milliseconds(750)) {
+             state_->issue.store(SourceIssue::realtime); break;
+           }
+         } else if (!realtime) {
+           state_->issue.store(source_issue); break;
+         } else {
+           realtime_gap.reset();
+         }
+         const auto latest = capture->processed_frames.load();
+         if (realtime && latest != processed) { processed = latest; last_frames = now; }
+         if (realtime && now - last_frames > std::chrono::seconds(3)) {
           state_->issue.store(SourceIssue::stalled); break;
         }
         if (now - last_heartbeat > std::chrono::seconds(5) ||
-            (!state_->playing.load() && now - started > std::chrono::seconds(10)) ||
+            (!has_played && now - started > std::chrono::seconds(10)) ||
             (authenticated && !capture->listener_attached.load())) {
           state_->issue.store(SourceIssue::network); break;
         }
         if (capture->ring.dropped() != initial_drops) {
           state_->issue.store(SourceIssue::overflow); break;
         }
-        const auto latest = capture->processed_frames.load();
-        if (latest != processed) { processed = latest; last_frames = now; }
         // Drain at most 8 feedback packets per turn, including hostile traffic.
         for (int i = 0; i < 8; ++i) {
           sockaddr_in from{};
@@ -127,12 +140,15 @@ int WindowsSender::start(const std::string& ipv4, int port,
           authenticated = true; heartbeat_sequence = seq; last_heartbeat = now;
           state_->endpoint_confirmed.store(true);
           const auto rendered = get64(plain.data() + 1);
-          state_->playing.store(plain[0] == 1 && rendered > played_frames);
+           const bool advancing = plain[0] == 1 && rendered > played_frames;
+           has_played = has_played || advancing;
+           state_->playing.store(advancing);
           played_frames = rendered;
         }
-        if (authenticated && capture->ring.available() >= kPacketFrames) {
+         if (authenticated && realtime && capture->ring.available() >= kPacketFrames) {
           if (sequence >= (std::uint64_t{1} << 63) ||
-              capture->ring.pop(pcm.data(), kPacketFrames) != kPacketFrames) break;
+               capture->ring.pop(pcm.data(), kPacketFrames) != kPacketFrames) break;
+           if (sourceIssue(capture) != SourceIssue::none) continue;
           const auto hdr = header(session, sequence++, true);
           if (!crypto->encrypt(hdr.data(), reinterpret_cast<const std::uint8_t*>(pcm.data()),
               static_cast<ULONG>(kAudioBytes), packet.data())) break;

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.6 — build 11 (pre-release sperimentale)
+
+- Check mix: stato essenziale durante l'ascolto; contatori e rete nei dettagli richiudibili. «Ascolta mix» compare soltanto se il PC associato rileva il VST3.
+- VST3: omino col giornale sul pavimento della porta; fumo statico a porta chiusa.
+
+## 0.4.5 — build 10 (pre-release sperimentale)
+
+- Buffer check mix Android di circa due secondi, sia per l'avvio sia per la ripresa, con limite di memoria e compensazione della deriva aggiornata.
+
+- Check mix: uno stato non realtime momentaneo di REAPER sospende l'invio, invece di chiudere immediatamente il check. I blocchi anticipativi e offline restano esclusi.
+
+- Check mix: dopo un breve esaurimento del buffer, Android attende nuovi pacchetti contigui e riprende solo se il flusso torna stabile. Diagnostica di ricarica separata dal playback e dall'interruzione definitiva.
+- Il watchdog di avvio Windows non si riattiva dopo che il telefono ha già confermato la prima riproduzione.
+
+## 0.4.4 — build 9 (aggiornamento Android)
+
+- Android: connessione UDP aperta sul thread di rete dopo l'accettazione HTTPS, non sul thread dell'interfaccia. Errore esplicito se il socket non si collega al PC.
+
 ## 0.4.3 — build 8 (pre-release sperimentale)
 
 - Diagnostica persistente sul PC e sul telefono per individuare lo stadio in cui si ferma il check mix.

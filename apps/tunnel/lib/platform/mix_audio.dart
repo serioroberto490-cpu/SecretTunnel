@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import '../core/mix_fault.dart';
+import 'mix_source.dart';
 
 class MixEngineStatus {
   const MixEngineStatus({
@@ -14,6 +15,7 @@ class MixEngineStatus {
     this.udpConfirmed = false,
     this.packets = 0,
     this.renderedFrames = 0,
+    this.refilling = false,
   });
   factory MixEngineStatus.fromMap(Map<String, dynamic>? data) =>
       MixEngineStatus(
@@ -27,6 +29,7 @@ class MixEngineStatus {
         udpConfirmed: data?['udpConfirmed'] == true,
         packets: data?['packets'] as int? ?? 0,
         renderedFrames: data?['renderedFrames'] as int? ?? 0,
+        refilling: data?['refilling'] == true,
       );
   final bool active;
   final bool playing;
@@ -36,11 +39,13 @@ class MixEngineStatus {
   final bool udpConfirmed;
   final int packets;
   final int renderedFrames;
+  final bool refilling;
 }
 
 abstract class MixAudioPlatform {
   bool get canSend;
   bool get canReceive;
+  Future<bool> sourcePresent() async => false;
   Future<int> startSender(
     String host,
     int port,
@@ -67,6 +72,9 @@ class NativeMixAudio extends MixAudioPlatform {
   bool get canSend => Platform.isWindows;
   @override
   bool get canReceive => Platform.isAndroid;
+  @override
+  Future<bool> sourcePresent() async =>
+      (await const MixSourceProbe().read()).available;
   @override
   Future<int> startSender(
     String host,

@@ -10,6 +10,14 @@ import 'package:tunnel/core/knock_pairing.dart';
 import 'package:tunnel/ui/bathroom_door.dart';
 import 'package:tunnel/ui/knock_panel.dart';
 import 'package:tunnel/platform/app_metadata.dart';
+import 'package:tunnel/platform/mix_audio.dart';
+
+class ReceiverUi extends NativeMixAudio {
+  @override
+  bool get canReceive => true;
+  @override
+  bool get canSend => false;
+}
 
 void main() {
   testWidgets('La porta del ricevitore in ascolto è statica e accessibile', (
@@ -122,11 +130,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  TunnelService fixture() {
+  TunnelService fixture({MixAudioPlatform? audioPlatform}) {
     final service = TunnelService(
       root: Directory.systemTemp,
       secrets: MemorySecretStore(),
       discovery: false,
+      audioPlatform: audioPlatform,
     );
     service.peers.addAll([
       Peer(
@@ -157,6 +166,44 @@ void main() {
     return service;
   }
 
+  testWidgets('Ascolta mix appare solo per un VST3 rilevato e online', (
+    tester,
+  ) async {
+    final service = fixture(audioPlatform: ReceiverUi());
+    final source = service.peers.first..canSendMix = true;
+    await tester.pumpWidget(TunnelApp(service: service));
+    expect(find.text('Ascolta mix'), findsNothing);
+    source.mixSourcePresent = true;
+    service.audio.clearDiagnostic();
+    await tester.pump();
+    expect(find.text('Ascolta mix'), findsOneWidget);
+    source.seen = DateTime.now().subtract(const Duration(minutes: 1));
+    service.audio.clearDiagnostic();
+    await tester.pump();
+    expect(find.text('Ascolta mix'), findsNothing);
+  });
+
+  testWidgets(
+    'Errore visibile, contatori nascosti fino al tap su Dettagli tecnici',
+    (tester) async {
+      final service = fixture(audioPlatform: ReceiverUi());
+      service.audio
+        ..diagnosticPeer = 'PC Studio'
+        ..diagnosticError = 'Flusso interrotto'
+        ..phase = 'Check audio interrotto'
+        ..diagnosticStatus = const MixEngineStatus(
+          active: false,
+          playing: false,
+          packets: 12,
+        );
+      await tester.pumpWidget(TunnelApp(service: service));
+      expect(find.text('Ultimo errore: Flusso interrotto'), findsOneWidget);
+      expect(find.textContaining('Pacchetti ricevuti: 12'), findsNothing);
+      await tester.tap(find.text('Dettagli tecnici'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Pacchetti ricevuti: 12'), findsOneWidget);
+    },
+  );
   testWidgets('Tutti seleziona solo i dispositivi disponibili', (tester) async {
     await tester.pumpWidget(TunnelApp(service: fixture()));
     expect(find.text('0 destinatari selezionati'), findsOneWidget);

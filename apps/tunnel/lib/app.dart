@@ -580,20 +580,8 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
                         style: const TextStyle(color: accentBlue),
                       ),
                       const SizedBox(height: 24),
-                      if (service.audioPlatform.canSend)
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            TextButton(
-                              onPressed: () => guard(checkMixSource),
-                              child: const Text('Verifica sorgente REAPER'),
-                            ),
-                            if (mixSourceDiagnostic case final source?)
-                              Text('Ultima verifica: $source'),
-                          ],
-                        ),
                       if (service.audio.active ||
-                          service.audio.diagnosticPeer != null)
+                          service.audio.diagnosticError != null)
                         Card(
                           child: Padding(
                             padding: const EdgeInsets.all(16),
@@ -605,40 +593,14 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
                                 ),
                                 Text(
                                   service.audio.status?.playing == true
-                                      ? '${service.audio.receiving ? "In ascolto" : "Telefono in ascolto"} · PCM 48 kHz stereo'
+                                      ? service.audio.receiving
+                                            ? 'In ascolto'
+                                            : 'Telefono in ascolto'
                                       : service.audio.phase,
                                 ),
                                 if (service.audio.diagnosticError
                                     case final error?)
                                   SelectableText('Ultimo errore: $error'),
-                                Text(
-                                  'Richiesta HTTPS: ${service.audio.requestAccepted ? "accettata" : "non ancora confermata"}',
-                                ),
-                                if (service.audioPlatform.canSend)
-                                  Text(
-                                    'UDP: ${service.audio.diagnosticStatus?.udpConfirmed == true ? "telefono confermato" : "non confermato"} · '
-                                    'pacchetti inviati: ${service.audio.diagnosticStatus?.packets ?? 0}',
-                                  ),
-                                if (service.audioPlatform.canReceive)
-                                  Text(
-                                    'Pacchetti ricevuti: ${service.audio.diagnosticStatus?.packets ?? 0} · '
-                                    'frame riprodotti: ${service.audio.diagnosticStatus?.renderedFrames ?? 0}',
-                                  ),
-                                if (service.audio.active)
-                                  const Text(
-                                    'File sulla coppia in attesa · nessun retry automatico',
-                                  ),
-                                if (service.audio.receiving &&
-                                    service.audio.status != null)
-                                  Text(
-                                    'Buffer rete: ${service.audio.status!.bufferMs} ms · '
-                                    'pacchetti mancanti: ${service.audio.status!.missing}',
-                                  ),
-                                if ((service.audio.status?.missing ?? 0) > 0)
-                                  const Text(
-                                    'Rete instabile: eventuali scatti '
-                                    'potrebbero non appartenere al mix.',
-                                  ),
                                 if (service.audio.active)
                                   TextButton(
                                     onPressed: () => guard(service.audio.stop),
@@ -647,8 +609,9 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
                                 else
                                   TextButton(
                                     onPressed: service.audio.clearDiagnostic,
-                                    child: const Text('Chiudi diagnostica'),
+                                    child: const Text('Chiudi'),
                                   ),
+                                mixDetails(),
                               ],
                             ),
                           ),
@@ -771,9 +734,9 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
                     if (!selected.add(peer.id)) selected.remove(peer.id);
                   }),
                 ),
-                if (service.audioPlatform.canReceive)
+                if (service.audioPlatform.canReceive && peer.showMixListen)
                   TextButton.icon(
-                    onPressed: !peer.online || service.audio.active
+                    onPressed: service.audio.active
                         ? null
                         : () => guard(() async {
                             await service.probe(peer);
@@ -788,12 +751,6 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
       ),
     ],
     const SizedBox(height: 24),
-    if (service.audioPlatform.canSend)
-      const Text(
-        'Check mix: inserisci Tunnel Audio VST3 sul master o bus REAPER, '
-        'abilita la sorgente e avvia la riproduzione a 48 kHz. '
-        'Sul telefono associato premi “Ascolta mix”.',
-      ),
     Text(
       '${service.peers.where((p) => p.online && selected.contains(p.id)).length} destinatari selezionati',
     ),
@@ -1045,7 +1002,47 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
       ),
   ];
 
+  Widget mixDetails() {
+    final audio = service.audio;
+    final status = audio.diagnosticStatus;
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(bottom: 8),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      title: const Text('Dettagli tecnici'),
+      children: [
+        Text(
+          'HTTPS: ${audio.requestAccepted ? "accettata" : "non confermata"}',
+        ),
+        if (service.audioPlatform.canSend)
+          Text(
+            'UDP: ${status?.udpConfirmed == true ? "confermato" : "non confermato"} · '
+            'pacchetti inviati: ${status?.packets ?? 0}',
+          ),
+        if (service.audioPlatform.canReceive)
+          Text(
+            'Pacchetti ricevuti: ${status?.packets ?? 0} · '
+            'frame riprodotti: ${status?.renderedFrames ?? 0}\n'
+            'Buffer: ${status?.bufferMs ?? 0} ms · '
+            'pacchetti mancanti: ${status?.missing ?? 0}',
+          ),
+      ],
+    );
+  }
+
   List<Widget> settings() => [
+    if (service.audioPlatform.canSend) ...[
+      TextButton(
+        onPressed: () => guard(checkMixSource),
+        child: const Text('Verifica sorgente REAPER'),
+      ),
+      if (mixSourceDiagnostic case final source?)
+        Text('Ultima verifica: $source'),
+    ],
+    if (!service.audio.active &&
+        service.audio.diagnosticPeer != null &&
+        service.audio.diagnosticError == null)
+      mixDetails(),
     Text(
       'Dietro le tubature',
       style: Theme.of(context).textTheme.headlineMedium,

@@ -274,14 +274,21 @@ class MixSession extends ChangeNotifier {
         phase = receiving
             ? 'Uscita Android in riproduzione'
             : 'Il telefono conferma la riproduzione';
+      } else if (receiving && current.refilling) {
+        phase = 'Flusso discontinuo: ricarico il buffer audio';
+      } else if (receiving &&
+          current.packets > 0 &&
+          current.renderedFrames > 0) {
+        phase = 'Riproduzione Android interrotta';
       } else if (receiving && current.packets > 0) {
-        phase = 'Pacchetti ricevuti, attendo l’uscita Android';
+        phase = 'Pacchetti ricevuti, carico il buffer audio';
       } else if (!receiving && current.udpConfirmed) {
         phase = 'UDP confermato, attendo la riproduzione sul telefono';
       }
       if (!current.active) {
         final error = current.error;
         diagnosticError = error;
+        if (error != null) phase = 'Check audio interrotto';
         await stop();
         if (error != null) onError(error);
         return;

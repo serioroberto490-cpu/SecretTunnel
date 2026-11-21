@@ -68,7 +68,7 @@ class Processor final : public AudioEffect {
     processing_.store(processing != 0);
     if (!processing && bridge_.get()) {
       bridge_.get()->realtime.store(0, std::memory_order_relaxed);
-      bridge_.get()->listener_attached.store(0, std::memory_order_release);
+      // A pause is not a deactivation; the sender limits how long it can wait.
     }
     return kResultOk;
   }
@@ -341,11 +341,15 @@ class View final : public EditorView {
       return L"NON PRONTO - imposta il progetto/dispositivo a 48000 Hz";
     if (!owner_->stereo.load()) return L"NON PRONTO - serve un bus stereo";
     if (!owner_->processing.load())
-      return L"NON PRONTO - riattiva il plugin (non bypass/offline)";
+      return L"NON PRONTO - elaborazione sospesa da REAPER";
     if (!owner_->applied.load())
       return L"IN ATTESA - REAPER non ha applicato l'abilitazione";
+    if (owner_->mode.load() == kPrefetch)
+      return L"NON PRONTO - REAPER invia blocchi FX anticipativi";
+    if (owner_->mode.load() == kOffline)
+      return L"NON PRONTO - REAPER elabora in modalita' offline";
     if (owner_->mode.load() != kRealtime)
-      return L"NON PRONTO - disabilita FX anticipativi / render offline";
+      return L"NON PRONTO - modalita' REAPER non riconosciuta";
     if (!progress_tick_ || now - progress_tick_ > 1500)
       return L"NON PRONTO - nessun audio in elaborazione: premi Play";
     return L"PRONTO - sorgente abilitata, ascolta dal telefono";
@@ -357,6 +361,9 @@ class View final : public EditorView {
     RECT area{0, 0, 520, 360};
     auto bg = CreateSolidBrush(RGB(8, 15, 22));
     FillRect(dc, &area, bg); DeleteObject(bg);
+    auto floor = CreateSolidBrush(RGB(56, 76, 91));
+    RECT floor_line{55, 235, 465, 237};
+    FillRect(dc, &floor_line, floor); DeleteObject(floor);
     auto door = CreateSolidBrush(enabled && pose_ >= 8
         ? (ready ? RGB(27, 67, 96) : RGB(65, 49, 31)) : RGB(13, 36, 51));
     RECT door_rect{290, 48, 405, 235};
@@ -371,19 +378,48 @@ class View final : public EditorView {
       MoveToEx(dc, 290, 48, nullptr); LineTo(dc, 314, 65);
       LineTo(dc, 314, 233); LineTo(dc, 290, 235);
       const int x = enabled ? 120 + pose_ * 25 : 120;
-      Ellipse(dc, x - 12, 81, x + 12, 105);
-      MoveToEx(dc, x, 105, nullptr); LineTo(dc, x, 150);
-      MoveToEx(dc, x, 118, nullptr); LineTo(dc, x - 18, enabled ? 107 : 140);
-      MoveToEx(dc, x, 118, nullptr); LineTo(dc, x + 18, enabled ? 137 : 140);
-      MoveToEx(dc, x, 150, nullptr); LineTo(dc, x - 18, 181);
-      MoveToEx(dc, x, 150, nullptr); LineTo(dc, x + 18, enabled ? 166 : 181);
+      const int raised = enabled ? 15 : 0;
+      const int left_foot = 235 - (pose_ % 2 ? raised : 0);
+      const int right_foot = 235 - (pose_ % 2 ? 0 : raised);
+      Ellipse(dc, x - 12, 132, x + 12, 156);
+      MoveToEx(dc, x, 156, nullptr); LineTo(dc, x, 201);
+      MoveToEx(dc, x, 168, nullptr); LineTo(dc, x - 13, 185);
+      LineTo(dc, x + 6, 181);
+      MoveToEx(dc, x, 168, nullptr); LineTo(dc, x + 22, 180);
+      MoveToEx(dc, x, 201, nullptr); LineTo(dc, x - 15, left_foot);
+      LineTo(dc, x - 7, left_foot);
+      MoveToEx(dc, x, 201, nullptr); LineTo(dc, x + 15, right_foot);
+      LineTo(dc, x + 23, right_foot);
+      auto paper = CreateSolidBrush(RGB(185, 199, 205));
+      auto ink = CreatePen(PS_SOLID, 1, RGB(52, 71, 83));
+      SelectObject(dc, paper); SelectObject(dc, ink);
+      const POINT newspaper[] = {{x+4,175}, {x+19,179}, {x+34,175},
+          {x+30,195}, {x+18,200}, {x+7,195}};
+      Polygon(dc, newspaper, 6);
+      MoveToEx(dc, x+19, 179, nullptr); LineTo(dc, x+18, 199);
+      for (int y = 184; y <= 192; y += 4) {
+        MoveToEx(dc, x+9, y, nullptr); LineTo(dc, x+15, y+2);
+        MoveToEx(dc, x+22, y+2, nullptr); LineTo(dc, x+29, y);
+      }
+      SelectObject(dc, pen); SelectObject(dc, GetStockObject(NULL_BRUSH));
+      DeleteObject(ink); DeleteObject(paper);
     } else {
       MoveToEx(dc, 384, 144, nullptr); LineTo(dc, 397, 144);
+      // Static wisps escape the closed door's jamb, without another timer.
+      auto smoke = CreatePen(PS_SOLID, 2, RGB(121, 148, 163));
+      SelectObject(dc, smoke);
+      const POINT lower[] = {{408,209}, {438,212}, {445,199}, {425,193},
+          {402,186}, {451,185}, {449,164}};
+      const POINT upper[] = {{408,173}, {427,172}, {434,163}, {420,156},
+          {409,149}, {440,146}, {434,132}};
+      PolyBezier(dc, lower, 7);
+      PolyBezier(dc, upper, 7);
+      SelectObject(dc, pen); DeleteObject(smoke);
     }
     SelectObject(dc, old_brush); SelectObject(dc, old_pen); DeleteObject(pen);
     SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(190, 211, 230));
     RECT title{20, 12, 500, 36};
-    DrawTextW(dc, L"TUNNEL AUDIO - prototipo 0.4.3", -1, &title, DT_LEFT | DT_SINGLELINE);
+    DrawTextW(dc, L"TUNNEL AUDIO - prototipo 0.4.6", -1, &title, DT_LEFT | DT_SINGLELINE);
     RECT button{20, 245, 500, 268};
     DrawTextW(dc, enabled ? L"ABILITAZIONE ON - clic sulla porta per spegnere"
                          : L"OFF - omino fermo: clic sulla porta per abilitare",
@@ -417,9 +453,9 @@ using namespace Steinberg;
 using namespace Steinberg::Vst;
 BEGIN_FACTORY_DEF("RS ecosystem", "", "")
 DEF_CLASS2(INLINE_UID_FROM_FUID(tunnel_plugin::kProcessorId), PClassInfo::kManyInstances,
-    kVstAudioEffectClass, "Tunnel Audio", 0, "Fx|Tools", "0.4.3", kVstVersionString,
+    kVstAudioEffectClass, "Tunnel Audio", 0, "Fx|Tools", "0.4.6", kVstVersionString,
     tunnel_plugin::Processor::create)
 DEF_CLASS2(INLINE_UID_FROM_FUID(tunnel_plugin::kControllerId), PClassInfo::kManyInstances,
-    kVstComponentControllerClass, "Tunnel Audio Controller", 0, "", "0.4.3",
+    kVstComponentControllerClass, "Tunnel Audio Controller", 0, "", "0.4.6",
     kVstVersionString, tunnel_plugin::Controller::create)
 END_FACTORY

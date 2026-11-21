@@ -521,8 +521,13 @@ class TunnelService extends ChangeNotifier {
         ..name = displayName(data['name'] as String)
         ..seen = DateTime.now();
       peer.canSendMix = data['mixAudio'] == 'tmx1';
+      peer.mixSourcePresent = data['mixSourcePresent'] == true;
       _changed();
     } on Object {
+      if (peer.mixSourcePresent) {
+        peer.mixSourcePresent = false;
+        _changed();
+      }
       // No transfer retry; a probe only updates reachability.
     } finally {
       _probing.remove(peer.id);
@@ -659,10 +664,19 @@ class TunnelService extends ChangeNotifier {
         return;
       }
       if (request.method == 'GET' && request.uri.path == '/v1/status') {
+        var mixSourcePresent = false;
+        if (audioPlatform.canSend) {
+          try {
+            mixSourcePresent = await audioPlatform.sourcePresent();
+          } on Object {
+            // An unavailable native probe must not break file reachability.
+          }
+        }
         await _respond(request, 200, {
           'id': id,
           'name': name,
           if (audioPlatform.canSend) 'mixAudio': 'tmx1',
+          if (mixSourcePresent) 'mixSourcePresent': true,
         });
       } else if (request.method == 'POST' &&
           request.uri.path == '/v1/mix/start') {

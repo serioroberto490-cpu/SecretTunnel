@@ -1,18 +1,18 @@
 # Tunnel
 
-**Pre-release sperimentale: 0.4.3 — build 8.**
-Fonte ufficiale dei sorgenti: `apps/tunnel/pubspec.yaml` (`version: 0.4.3+8`).
+**Pre-release sperimentale: 0.4.6 — build 11.**
+Versione corrente dei sorgenti app: `apps/tunnel/pubspec.yaml` (`version: 0.4.6+11`).
 Il prototipo [check mix REAPER](docs/audio-mix-check.md) è collegato nei sorgenti:
 VST3, trasporto cifrato, player Android e priorità dei file. Deve ancora essere
 collaudato sul telefono fisico; i pacchetti sono destinati a prove private.
 APK Android debug, setup Windows con VST3 facoltativo, ZIP portatile e VST3
-Release **0.4.3** sono preparati in `dist/releases/v0.4.3/`, esclusa da Git.
+Release **0.4.6** sono preparati in `dist/releases/v0.4.6/`, esclusa da Git.
 Le versioni precedenti restano separate e non vengono sostituite.
+L'aggiornamento precedente del solo APK resta in `dist/releases/v0.4.4/`.
 La versione è visibile sotto il titolo **TUNNEL** e nelle Impostazioni.
 
-- [Novità della 0.4.3](docs/releases/v0.4.3.md)
-- [Checklist commit, push e allegati della pre-release](docs/PUBBLICARE-v0.4.3.md)
-- [Installazione e diagnostica REAPER/telefono](docs/releases/ISTRUZIONI-v0.4.3.md)
+- [Novità e pubblicazione della 0.4.6](docs/releases/v0.4.6.md)
+- [Installazione e prova REAPER/telefono](docs/releases/ISTRUZIONI-v0.4.6.md)
 - [Versione precedente 0.3.0](docs/releases/v0.3.0.md)
 
 Applicazione per scambiare manualmente file e foto tra Android e PC Windows sulla stessa rete locale.

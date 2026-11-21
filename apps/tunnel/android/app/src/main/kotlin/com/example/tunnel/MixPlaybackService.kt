@@ -45,12 +45,20 @@ class MixPlaybackService : Service() {
         }
         fun configure(host: String, port: Int, session: ByteArray, key: ByteArray) {
             val service = instance ?: error("Servizio audio non disponibile")
-            require(host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")))
-            require(port in 1..65535 && session.size == 16 && key.size == 32)
+            require(host.matches(Regex("""[0-9]{1,3}(\.[0-9]{1,3}){3}"""))) {
+                "Il PC non ha un indirizzo IPv4 audio valido."
+            }
+            val address = host.split('.').map(String::toInt)
+            require(address.all { it in 0..255 }) { "Indirizzo IPv4 del PC non valido." }
+            require(port in 1..65535 && session.size == 16 && key.size == 32) {
+                "Configurazione della sessione audio non valida."
+            }
             check(!service.configured) { "Ascolto già configurato" }
-            service.socket!!.connect(InetAddress.getByName(host), port)
+            val udp = service.socket?.takeIf { service.running.get() && !it.isClosed }
+                ?: error("Ricevitore UDP non disponibile.")
             service.configured = true
-            service.startWorkers(session.copyOf(), key.copyOf())
+            service.startWorkers(udp, address.map(Int::toByte).toByteArray(), port,
+                session.copyOf(), key.copyOf())
         }
         fun stop() {
             val callback = ready
@@ -63,6 +71,7 @@ class MixPlaybackService : Service() {
             return mapOf(
                 "active" to (service?.running?.get() == true),
                 "playing" to (service?.playing?.get() == true),
+                "refilling" to (service?.refilling?.get() == true),
                 "missing" to (service?.buffer?.missing ?: 0L),
                 "bufferMs" to ((service?.buffer?.bufferedFrames() ?: 0) / 48),
                 "packets" to (service?.received?.get() ?: lastPackets),
@@ -75,6 +84,8 @@ class MixPlaybackService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
     private val playing = AtomicBoolean(false)
+    private val hasPlayed = AtomicBoolean(false)
+    private val refilling = AtomicBoolean(false)
     private val rendered = AtomicLong(0)
     private val received = AtomicLong(0)
     private val lastAudio = AtomicLong(0)
@@ -191,9 +202,17 @@ class MixPlaybackService : Service() {
         }
     }
 
-    private fun startWorkers(session: ByteArray, key: ByteArray) {
+    private fun startWorkers(
+        udp: DatagramSocket, address: ByteArray, port: Int, session: ByteArray, key: ByteArray
+    ) {
         val network = Thread({
+            var connected = false
             try {
+                if (!running.get()) return@Thread
+                // Android may reject DatagramSocket.connect on the UI thread.
+                // Keep the prepared local port and use only the authenticated PC endpoint.
+                udp.connect(InetSocketAddress(InetAddress.getByAddress(address), port))
+                connected = true
                 val codec = MixPacket(key, session)
                 key.fill(0)
                 val bytes = ByteArray(1500)
@@ -206,20 +225,21 @@ class MixPlaybackService : Service() {
                 while (running.get()) {
                     val now = SystemClock.elapsedRealtime()
                     if (now - invalidWindow >= 1000) { invalid = 0; invalidWindow = now }
-                    if (now - started > 10000 && !playing.get()) {
+                    if (now - started > 10000 && !hasPlayed.get()) {
                         if (received.get() == 0L) error("Nessun pacchetto audio ricevuto: controlla sul PC la conferma UDP.")
                         error("Pacchetti ricevuti, ma l’uscita Android non ha avviato la riproduzione.")
                     }
                     val last = lastAudio.get()
-                    if (last > 0 && now - last > 3000) error("Flusso audio interrotto")
+                    if (last > 0 && now - last > 3000)
+                        error("Nessun nuovo pacchetto audio dal PC per 3 secondi.")
                     if (now - lastHeartbeat >= 500) {
                         val feedback = codec.heartbeat(sequence++, playing.get(), rendered.get())
-                        socket?.send(DatagramPacket(feedback, feedback.size))
+                        udp.send(DatagramPacket(feedback, feedback.size))
                         lastHeartbeat = now
                     }
                     try {
                         packet.length = bytes.size
-                        socket?.receive(packet) ?: break
+                        udp.receive(packet)
                         if (invalid >= 100) { Thread.sleep(5); continue }
                         val decoded = codec.decryptAudio(bytes, packet.length)
                         if (decoded == null) { invalid++; continue }
@@ -232,7 +252,8 @@ class MixPlaybackService : Service() {
             } catch (error: Exception) {
                 if (running.get()) main.post {
                     if (instance === this && running.get())
-                        end(error.message ?: "Errore rete audio")
+                        end(if (connected) error.message ?: "Errore rete audio (${error.javaClass.simpleName})."
+                            else "Impossibile collegare il socket UDP al PC (${error.javaClass.simpleName}).")
                 }
             } finally { key.fill(0) }
         }, "TunnelMixNetwork")
@@ -272,7 +293,27 @@ class MixPlaybackService : Service() {
                 var lastHead = 0L
                 var lastProgress = SystemClock.elapsedRealtime()
                 while (running.get()) {
-                    resampler.render(floats, buffer.bufferedFrames(), buffer::pop)
+                    try {
+                        resampler.render(floats, buffer.bufferedFrames(), buffer::pop)
+                    } catch (_: MixBuffer.NeedsRefill) {
+                        playing.set(false)
+                        refilling.set(true)
+                        output.pause()
+                        output.flush()
+                        lastHead = output.playbackHeadPosition.toLong() and 0xffffffffL
+                        val deadline = SystemClock.elapsedRealtime() + 4000
+                        while (running.get() && !buffer.resumeAfterRefill()) {
+                            check(SystemClock.elapsedRealtime() < deadline) {
+                                "Buffer audio esaurito: il flusso dal PC non si è ripreso."
+                            }
+                            Thread.sleep(5)
+                        }
+                        if (!running.get()) break
+                        resampler.reset()
+                        output.play()
+                        lastProgress = SystemClock.elapsedRealtime()
+                        continue
+                    }
                     var offset = 0
                     while (offset < floats.size && running.get()) {
                         // Bounded cancellation even if Android pauses the output:
@@ -291,6 +332,8 @@ class MixPlaybackService : Service() {
                         lastHead = head
                         lastProgress = SystemClock.elapsedRealtime()
                         playing.set(true)
+                        hasPlayed.set(true)
+                        refilling.set(false)
                     }
                     check(SystemClock.elapsedRealtime() - lastProgress < 3000) { "Uscita audio bloccata" }
                 }

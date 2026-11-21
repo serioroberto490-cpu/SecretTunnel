@@ -39,15 +39,29 @@ class MixAudioTest {
 
     @Test fun jitterReordersRejectsReplayAndHasBoundedStorage() {
         val buffer = MixBuffer()
-        for (seq in 56 downTo 0) assertTrue(buffer.offer(seq.toLong(), FloatArray(256) { seq.toFloat() }))
+        for (seq in MixBuffer.TARGET_PACKETS - 1 downTo 1)
+            assertTrue(buffer.offer(seq.toLong(), FloatArray(256) { seq.toFloat() }))
+        assertFalse(buffer.primed())
+        assertTrue(buffer.offer(0, FloatArray(256)))
         assertTrue(buffer.primed())
         assertFalse(buffer.offer(0, FloatArray(256)))
         assertEquals(0f, buffer.pop()[0], 0f)
         assertFalse(buffer.offer(0, FloatArray(256)))
         assertFalse(buffer.offer(10000, FloatArray(256)))
-        for (seq in 1..56) assertEquals(seq.toFloat(), buffer.pop()[0], 0f)
+        for (seq in 1 until MixBuffer.TARGET_PACKETS) assertEquals(seq.toFloat(), buffer.pop()[0], 0f)
         assertEquals(0f, buffer.pop()[0], 0f)
         assertEquals(1L, buffer.missing)
+    }
+
+    @Test fun initialBufferIsBoundedAndAllowsAnIsolatedLoss() {
+        val buffer = MixBuffer()
+        val block = FloatArray(256)
+        for (seq in 0..MixBuffer.TARGET_PACKETS) {
+            if (seq != 50) assertTrue(buffer.offer(seq.toLong(), block))
+        }
+        assertTrue(buffer.primed())
+        assertEquals(MixBuffer.TARGET_FRAMES + 128, buffer.bufferedFrames())
+        assertFalse(buffer.offer(MixBuffer.MAX_PACKETS.toLong(), block))
     }
 
     @Test fun resamplerPreservesStereoDcAndRemainsBoundedDuringDrift() {
@@ -56,7 +70,7 @@ class MixAudioTest {
         val output = FloatArray(256)
         var consumed = 0
         repeat(1000) {
-            resampler.render(output, if (it < 500) 7800 else 6800) {
+            resampler.render(output, MixBuffer.TARGET_FRAMES + if (it < 500) 500 else -500) {
                 consumed++; source
             }
             if (it > 2) for (i in 0 until 128) {
@@ -67,12 +81,31 @@ class MixAudioTest {
         assertTrue(consumed in 995..1005)
     }
 
-    @Test fun prolongedStarvationFailsInsteadOfGrowingLatencyOrPlayingStaleAudio() {
+    @Test fun starvationRefillsFromContiguousAudioWithoutReplayingOldPackets() {
         val buffer = MixBuffer()
         buffer.offer(0, FloatArray(256))
         buffer.pop()
         repeat(32) { buffer.pop() }
-        try { buffer.pop(); fail("Starvation must interrupt the check") }
-        catch (_: IllegalStateException) {}
+        try { buffer.pop(); fail("Starvation must pause playback") }
+        catch (_: MixBuffer.NeedsRefill) {}
+        assertFalse(buffer.offer(33, FloatArray(256)))
+        // Jump beyond the old running window; the playback worker is paused.
+        val start = 2000L
+        for (sequence in start until start + MixBuffer.TARGET_PACKETS - 1)
+            assertTrue(buffer.offer(sequence, FloatArray(256) { sequence.toFloat() }))
+        assertFalse(buffer.resumeAfterRefill())
+        assertTrue(buffer.offer(start + MixBuffer.TARGET_PACKETS - 1, FloatArray(256)))
+        assertTrue(buffer.resumeAfterRefill())
+        assertEquals(start.toFloat(), buffer.pop()[0], 0f)
+        assertFalse(buffer.offer(start, FloatArray(256)))
+    }
+
+    @Test fun resamplerResetDoesNotLeakSamplesFromBeforeRefill() {
+        val resampler = MixResampler()
+        val output = FloatArray(256)
+        repeat(4) { resampler.render(output, MixBuffer.TARGET_FRAMES) { FloatArray(256) { 0.5f } } }
+        resampler.reset()
+        resampler.render(output, MixBuffer.TARGET_FRAMES) { FloatArray(256) }
+        assertArrayEquals(FloatArray(256), output, 0f)
     }
 }

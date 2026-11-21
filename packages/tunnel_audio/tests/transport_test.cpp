@@ -134,11 +134,29 @@ int main() {
       reinterpret_cast<sockaddr*>(&destination), sizeof(destination));
   std::this_thread::sleep_for(std::chrono::milliseconds(20));
   require(sender.status().playing, "replayed heartbeat changed the session");
+  capture->realtime.store(0);
+  std::this_thread::sleep_for(std::chrono::milliseconds(120));
+  require(sender.status().active && capture->listener_attached.load() == 1,
+      "brief REAPER mode change must not close the authenticated session");
+  capture->processed_frames.fetch_add(128);
+  capture->realtime.store(1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  require(capture->ring.push(left, right, 128), "push after realtime resumes");
+  require(recv(receiver, reinterpret_cast<char*>(encrypted.data()),
+      static_cast<int>(encrypted.size()), 0) == static_cast<int>(encrypted.size()),
+      "resume UDP audio on the same session");
+  capture->realtime.store(0);
+  const auto mode_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  while (sender.status().active && std::chrono::steady_clock::now() < mode_deadline)
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  require(!sender.status().active && sender.status().issue == SourceIssue::realtime,
+      "sustained non-realtime source must stop with a specific error");
   sender.stop();
   require(!sender.status().active && capture->listener_attached.load() == 0, "stop cleanup");
   // A new session MUST use another key/ID, even in the timeout fixture.
   key[0] ^= 0x80;
   session[0] ^= 0x80;
+  capture->realtime.store(1);
   PacketCrypto second_codec(key);
   const int second_port = sender.start("127.0.0.1", ntohs(local.sin_port), session, key);
   require(second_port != 0, "restart with a fresh session");
@@ -152,7 +170,7 @@ int main() {
   while (sender.status().active && std::chrono::steady_clock::now() < expires) {
     // Keep the source alive: it must be the feedback watchdog, not the
     // missing-source watchdog, that closes this abandoned listening session.
-    capture->processed_frames.fetch_add(128);
+  capture->processed_frames.fetch_add(128);
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
   require(!sender.status().active && capture->listener_attached.load() == 0,

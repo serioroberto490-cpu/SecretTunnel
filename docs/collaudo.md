@@ -1,5 +1,20 @@
 # Collaudo
 
+## Interfaccia check mix 0.4.6 build 11
+
+- 40 test Flutter superati, inclusi comparsa/scomparsa di «Ascolta mix»
+  con la presenza VST3 rilevata via HTTPS e contatori richiudibili.
+- Validator VST3 47/47 e CTest Release 3/3. La grafica nuova resta da
+  verificare visivamente in REAPER.
+
+## Buffer e transizioni REAPER 0.4.5 build 10
+
+- Test JVM Android: prebuffer di circa due secondi, limite della coda, perdita
+  isolata, ripresa dopo esaurimento e reset del ricampionatore.
+- CTest Release: transizione non realtime breve recuperata senza riaprire
+  la sessione; stato persistente interrompe il flusso con causa esplicita.
+- Validator VST3: 47 controlli superati. Resta la prova REAPER/Android reale.
+
 ## Diagnostica check mix 0.4.3 build 8
 
 - Test Dart: richiesta accettata, ricezione di pacchetti prima del playback,
