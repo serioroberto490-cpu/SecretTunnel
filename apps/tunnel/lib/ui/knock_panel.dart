@@ -24,7 +24,7 @@ class _KnockPanelState extends State<KnockPanel> {
 
   String _status(KnockState state) => switch (state) {
     KnockState.waiting => 'In attesa che il destinatario accetti…',
-    KnockState.accepted => 'Comunica questo codice al destinatario:',
+    KnockState.accepted => 'Il destinatario ha accettato.',
     KnockState.complete => 'Bagni associati.',
     KnockState.rejected => 'Bussata rifiutata.',
     KnockState.cancelled => 'Bussata annullata.',
@@ -37,8 +37,8 @@ class _KnockPanelState extends State<KnockPanel> {
     final pairing = widget.pairing;
     final incoming = pairing.incoming ?? pairing.latestIncoming;
     final outgoing = pairing.outgoing;
-    if (_request != incoming?.requestId) {
-      _request = incoming?.requestId;
+    if (_request != outgoing?.requestId) {
+      _request = outgoing?.requestId;
       _code.clear();
     }
     if (incoming == null && outgoing == null) return const SizedBox.shrink();
@@ -68,69 +68,70 @@ class _KnockPanelState extends State<KnockPanel> {
                   spacing: 12,
                   children: [
                     FilledButton(
-                      onPressed: pairing.acceptIncoming,
+                      onPressed: pairing.busy
+                          ? null
+                          : () => widget.run(pairing.acceptIncoming),
                       child: const Text('Accetta'),
                     ),
                     TextButton(
-                      onPressed: pairing.rejectIncoming,
+                      onPressed: () =>
+                          widget.run(() async => pairing.rejectIncoming()),
                       child: const Text('Rifiuta'),
                     ),
                   ],
                 ),
-              if (incoming.state == KnockState.accepted) ...[
+              if (incoming.code case final code?) ...[
                 const Text(
-                  'Inserisci il codice mostrato sul dispositivo che ha bussato. Scade entro due minuti.',
+                  'Digita questo codice sul dispositivo che ha bussato.',
+                ),
+                SelectableText(
+                  code,
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                const Text('Monouso · scade entro due minuti'),
+                TextButton(
+                  onPressed: () =>
+                      widget.run(() async => pairing.rejectIncoming()),
+                  child: const Text('Annulla'),
+                ),
+              ],
+            ],
+            if (outgoing != null) ...[
+              Text('Hai bussato a ${outgoing.device.name}'),
+              Text(outgoing.error ?? _status(outgoing.state)),
+              if (outgoing.state == KnockState.accepted) ...[
+                const Text(
+                  'Inserisci il codice mostrato sul dispositivo che ha ricevuto la bussata.',
                 ),
                 TextField(
                   controller: _code,
                   enabled: !pairing.busy,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  maxLength: 6,
+                  maxLength: 4,
                   decoration: const InputDecoration(
-                    labelText: 'Codice a sei cifre',
+                    labelText: 'Codice a quattro cifre',
                   ),
                 ),
-                if (incoming.error != null) Text(incoming.error!),
-                Wrap(
-                  spacing: 12,
-                  children: [
-                    FilledButton(
-                      onPressed: pairing.busy
-                          ? null
-                          : () => widget.run(
-                              () => pairing.completeIncoming(_code.text),
-                            ),
-                      child: Text(pairing.busy ? 'Verifica…' : 'Associa'),
-                    ),
-                    TextButton(
-                      onPressed: pairing.busy ? null : pairing.rejectIncoming,
-                      child: const Text('Annulla'),
-                    ),
-                  ],
-                ),
-              ],
-            ],
-            if (outgoing != null) ...[
-              Text('Hai bussato a ${outgoing.device.name}'),
-              Text(_status(outgoing.state)),
-              if (outgoing.code != null) ...[
-                SelectableText(
-                  outgoing.code!,
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const Text(
-                  'Monouso · scade entro due minuti · non inviarlo in chat a sconosciuti',
+                FilledButton(
+                  onPressed: pairing.busy
+                      ? null
+                      : () => widget.run(
+                          () => pairing.completeOutgoing(_code.text),
+                        ),
+                  child: Text(pairing.busy ? 'Verifica…' : 'Associa'),
                 ),
               ],
               TextButton(
-                onPressed: () => widget.run(() async {
-                  if (outgoing.active) {
-                    await pairing.cancelOutgoing();
-                  } else {
-                    pairing.dismissOutgoing();
-                  }
-                }),
+                onPressed: pairing.busy
+                    ? null
+                    : () => widget.run(() async {
+                        if (outgoing.active) {
+                          await pairing.cancelOutgoing();
+                        } else {
+                          pairing.dismissOutgoing();
+                        }
+                      }),
                 child: Text(outgoing.active ? 'Annulla bussata' : 'Chiudi'),
               ),
             ],

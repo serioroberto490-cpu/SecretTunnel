@@ -48,6 +48,7 @@ class Peer {
   // Transient capability learned only from an authenticated, pinned probe.
   bool canSendMix = false;
   bool mixSourcePresent = false;
+  bool associationRejected = false;
   bool get showMixListen => online && canSendMix && mixSourcePresent;
 
   bool get online =>

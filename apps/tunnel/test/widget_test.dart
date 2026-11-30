@@ -73,7 +73,7 @@ void main() {
     expect(knocks, 1);
   });
 
-  testWidgets('Il destinatario accetta prima di poter inserire il codice', (
+  testWidgets('Il destinatario mostra il PIN dopo aver accettato', (
     tester,
   ) async {
     final peers = <Peer>[];
@@ -95,7 +95,7 @@ void main() {
       }) async => {},
     );
     addTearDown(pairing.dispose);
-    await pairing.handle('/v1/knock/request', {
+    await pairing.handle('$knockPath/request', {
       'request': randomToken(),
       'id': 'a' * 64,
       'name': 'Bagno A',
@@ -105,13 +105,17 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    Future<void>? actionResult;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: AnimatedBuilder(
             animation: pairing,
             builder: (context, child) => SingleChildScrollView(
-              child: KnockPanel(pairing: pairing, run: (action) => action()),
+              child: KnockPanel(
+                pairing: pairing,
+                run: (action) => actionResult = action(),
+              ),
             ),
           ),
         ),
@@ -119,9 +123,13 @@ void main() {
     );
     expect(find.text('Bagno A bussa al tuo Bagno'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
-    await tester.tap(find.text('Accetta'));
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Accetta'));
+      await actionResult;
+    });
     await tester.pump();
-    expect(find.text('Codice a sei cifre'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text(pairing.incoming!.code!), findsOneWidget);
     expect(peers, isEmpty);
     await tester.tap(find.text('Annulla'));
     await tester.pump();

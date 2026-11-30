@@ -17,6 +17,12 @@ const discoveryPort = 45871;
 const defaultTransferPort = 45872;
 const maxFileBytes = 10 * 1024 * 1024 * 1024;
 
+typedef _PeerAddress = ({String host, int port});
+
+class _PeerUnauthorized implements Exception {
+  const _PeerUnauthorized();
+}
+
 class MixCheckDeferred implements Exception {
   @override
   String toString() => 'Check audio in corso: riprova il file dopo l’ascolto';
@@ -28,6 +34,7 @@ class TunnelService extends ChangeNotifier {
     required this.secrets,
     this.preferredPort = defaultTransferPort,
     this.discovery = true,
+    this.lanDiscoveryPort = discoveryPort,
     MixAudioPlatform? audioPlatform,
   }) : audioPlatform = audioPlatform ?? NativeMixAudio();
 
@@ -35,6 +42,7 @@ class TunnelService extends ChangeNotifier {
   final SecretStore secrets;
   final int preferredPort;
   final bool discovery;
+  final int lanDiscoveryPort;
   final MixAudioPlatform audioPlatform;
   late final MixSession audio = MixSession(
     platform: audioPlatform,
@@ -93,7 +101,9 @@ class TunnelService extends ChangeNotifier {
   final Set<String> _receiving = {};
   final Map<String, HttpRequest> _inboundRequests = {};
   final Set<String> _cancelledReceives = {};
-  final Set<String> _probing = {};
+  final Set<Peer> _probingSaved = {};
+  final Map<Peer, _PeerAddress> _probingAnnounced = {};
+  final Map<Peer, _PeerAddress> _pendingAnnouncement = {};
   final Set<HttpClient> _clients = {};
   final Set<Future<void>> _handlers = {};
   final Set<String> _cancelled = {};
@@ -346,7 +356,7 @@ class TunnelService extends ChangeNotifier {
       try {
         _udp = await RawDatagramSocket.bind(
           InternetAddress.anyIPv4,
-          discoveryPort,
+          lanDiscoveryPort,
           reuseAddress: true,
           reusePort: !Platform.isWindows,
         );
@@ -378,7 +388,19 @@ class TunnelService extends ChangeNotifier {
     _changed();
   }
 
-  void _beacon() {
+  Future<void> scanNetwork() async {
+    if (!listening) {
+      throw StateError('Apri la connessione locale per cercare dispositivi');
+    }
+    _nearby.removeWhere((_, device) => !device.online);
+    _beacon(scan: true);
+    await Future.wait(List<Peer>.of(peers).map(probe));
+    _changed();
+  }
+
+  DateTime? _lastScanReply;
+
+  void _beacon({bool scan = false, InternetAddress? replyTo}) {
     if (_udp == null || _server == null) return;
     final bytes = utf8.encode(
       jsonEncode({
@@ -386,11 +408,16 @@ class TunnelService extends ChangeNotifier {
         'id': id,
         'port': port,
         if (visibleToNewDevices) 'name': name,
-        if (visibleToNewDevices) 'knock': 1,
+        if (visibleToNewDevices) 'knock': 2,
+        if (scan) 'scan': true,
       }),
     );
     try {
-      _udp!.send(bytes, InternetAddress('255.255.255.255'), discoveryPort);
+      _udp!.send(
+        bytes,
+        replyTo ?? InternetAddress('255.255.255.255'),
+        lanDiscoveryPort,
+      );
     } on SocketException {
       // Paired peers are also probed directly; broadcast is not mandatory.
     }
@@ -406,11 +433,22 @@ class TunnelService extends ChangeNotifier {
       if (candidatePort is! int || candidatePort < 1 || candidatePort > 65535) {
         return;
       }
+      if (data['scan'] == true &&
+          data['id'] is String &&
+          validId(data['id'] as String) &&
+          (visibleToNewDevices || found != null)) {
+        final now = DateTime.now();
+        if (_lastScanReply == null ||
+            now.difference(_lastScanReply!) >= const Duration(seconds: 1)) {
+          _lastScanReply = now;
+          _beacon(replyTo: packet.address);
+        }
+      }
       if (found == null) {
         final candidateId = data['id'];
         final candidateName = data['name'];
         if (!visibleToNewDevices ||
-            data['knock'] != 1 ||
+            data['knock'] != 2 ||
             candidateId is! String ||
             !validId(candidateId) ||
             candidateName is! String ||
@@ -418,13 +456,21 @@ class TunnelService extends ChangeNotifier {
           return;
         }
         if (_nearby.length >= 64 && !_nearby.containsKey(candidateId)) return;
-        _nearby[candidateId] = NearbyDevice(
+        final previous = _nearby[candidateId];
+        final device = NearbyDevice(
           id: candidateId,
           name: displayName(candidateName),
           host: packet.address.address,
           port: candidatePort,
         );
-        _changed(progressOnly: true);
+        _nearby[candidateId] = device;
+        if (previous == null ||
+            !previous.online ||
+            previous.host != device.host ||
+            previous.port != device.port ||
+            previous.name != device.name) {
+          _changed();
+        }
         return;
       }
       // Discovery data is untrusted: promote address only after a pinned TLS probe.
@@ -482,6 +528,9 @@ class TunnelService extends ChangeNotifier {
       );
       final data = await _readJson(response);
       if (response.statusCode != 200) {
+        if (path == '/v1/status' && response.statusCode == 401) {
+          throw const _PeerUnauthorized();
+        }
         if (path.startsWith('/v1/mix/')) {
           throw MixFault(
             response.statusCode == 401
@@ -505,32 +554,95 @@ class TunnelService extends ChangeNotifier {
   }
 
   Future<void> probe(Peer peer, {String? host, int? atPort}) async {
-    if (!listening || !_probing.add(peer.id)) return;
+    if (!listening || !peers.contains(peer)) return;
+    final saved = (host: peer.host, port: peer.port);
+    final target = (host: host ?? saved.host, port: atPort ?? saved.port);
+    if (target == saved) {
+      if (_probingAnnounced.containsKey(peer) || !_probingSaved.add(peer)) {
+        return;
+      }
+      try {
+        await _probeAddress(peer, target, saved);
+      } finally {
+        _probingSaved.remove(peer);
+      }
+      return;
+    }
+    // One extra probe per peer: never let a slow saved address block discovery,
+    // or let repeated broadcasts spawn unbounded TLS connections.
+    if (_probingAnnounced[peer] case final current?) {
+      if (target != current) _pendingAnnouncement[peer] = target;
+      return;
+    }
+    final server = _server;
+    var next = target;
+    try {
+      while (identical(server, _server) && peers.contains(peer)) {
+        _probingAnnounced[peer] = next;
+        await _probeAddress(peer, next, (host: peer.host, port: peer.port));
+        final pending = _pendingAnnouncement.remove(peer);
+        if (pending == null || pending == (host: peer.host, port: peer.port)) {
+          break;
+        }
+        next = pending;
+      }
+    } finally {
+      _probingAnnounced.remove(peer);
+      _pendingAnnouncement.remove(peer);
+    }
+  }
+
+  Future<void> _probeAddress(
+    Peer peer,
+    _PeerAddress target,
+    _PeerAddress saved,
+  ) async {
+    final server = _server;
+    bool stillCurrent() =>
+        identical(server, _server) &&
+        peers.contains(peer) &&
+        (host: peer.host, port: peer.port) == saved;
     try {
       final data = await _jsonCall(
-        host: host ?? peer.host,
-        atPort: atPort ?? peer.port,
+        host: target.host,
+        atPort: target.port,
         fingerprint: peer.id,
         path: '/v1/status',
         token: peer.sendToken,
       );
-      if (data['id'] != peer.id || !peers.contains(peer)) return;
+      if (data['id'] != peer.id || !stillCurrent()) return;
+      final verifiedName = displayName(data['name'] as String);
       peer
-        ..host = host ?? peer.host
-        ..port = atPort ?? peer.port
-        ..name = displayName(data['name'] as String)
-        ..seen = DateTime.now();
+        ..host = target.host
+        ..port = target.port
+        ..name = verifiedName
+        ..seen = DateTime.now()
+        ..associationRejected = false;
       peer.canSendMix = data['mixAudio'] == 'tmx1';
       peer.mixSourcePresent = data['mixSourcePresent'] == true;
       _changed();
-    } on Object {
-      if (peer.mixSourcePresent) {
-        peer.mixSourcePresent = false;
-        _changed();
+      if (target != saved) {
+        try {
+          await _saveSecrets();
+        } on Object {
+          inform(
+            'Indirizzo aggiornato per questa sessione; salvataggio non riuscito.',
+          );
+        }
       }
+    } on _PeerUnauthorized {
+      // A 401 is meaningful only after TLS has verified the peer certificate.
+      if (!stillCurrent() || (target != saved && peer.online)) return;
+      peer
+        ..associationRejected = true
+        ..seen = null
+        ..mixSourcePresent = false;
+      _changed();
+    } on Object {
+      if (!stillCurrent() || target != saved || !peer.mixSourcePresent) return;
+      peer.mixSourcePresent = false;
+      _changed();
       // No transfer retry; a probe only updates reachability.
-    } finally {
-      _probing.remove(peer.id);
     }
   }
 
@@ -633,9 +745,9 @@ class TunnelService extends ChangeNotifier {
     _requests++;
     try {
       if (request.method == 'POST' &&
-          request.uri.path.startsWith('/v1/knock/')) {
+          request.uri.path.startsWith('$knockPath/')) {
         final body = await _readJson(request);
-        if (request.uri.path == '/v1/knock/request' &&
+        if (request.uri.path == '$knockPath/request' &&
             peers.any((peer) => peer.id == body['id'])) {
           throw StateError('Dispositivo già associato');
         }

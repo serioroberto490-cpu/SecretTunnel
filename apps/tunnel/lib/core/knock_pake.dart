@@ -24,12 +24,12 @@ class KnockPake {
     );
   }
 
-  static String identity(String request, String initiator, String receiver) =>
+  static String identity(String request, String pinHost, String pinClient) =>
       jsonEncode([
-        'tunnel-knock-srp6a-3072-sha256-v1',
+        'tunnel-knock-srp6a-3072-sha256-v2',
         request,
-        initiator,
-        receiver,
+        pinHost,
+        pinClient,
       ]);
 
   static BigInt publicValue(String value) {
@@ -50,7 +50,7 @@ class KnockPake {
     return BigInt.parse(value, radix: 16);
   }
 
-  static ({String toInitiator, String toReceiver}) tokens(
+  static ({String toPinHost, String toPinClient}) tokens(
     BigInt key,
     String identity,
   ) {
@@ -68,8 +68,8 @@ class KnockPake {
         )
         .replaceAll('=', '');
     return (
-      toInitiator: derive('receiver-to-initiator'),
-      toReceiver: derive('initiator-to-receiver'),
+      toPinHost: derive('client-to-host'),
+      toPinClient: derive('host-to-client'),
     );
   }
 }
@@ -83,7 +83,7 @@ class KnockPinHost {
 
   factory KnockPinHost.create(String identity) {
     final random = KnockPake.random();
-    final code = Random.secure().nextInt(1000000).toString().padLeft(6, '0');
+    final code = Random.secure().nextInt(10000).toString().padLeft(4, '0');
     final salt = random.nextBytes(32);
     final generator = SRP6VerifierGenerator(
       group: KnockPake.group,
@@ -141,8 +141,8 @@ class KnockClientAttempt {
     required String salt,
     required String serverPublic,
   }) {
-    if (!RegExp(r'^\d{6}$').hasMatch(code) || salt.length > 48) {
-      throw const FormatException('Inserisci le sei cifre del codice');
+    if (!RegExp(r'^[0-9]{4}$').hasMatch(code) || salt.length > 48) {
+      throw const FormatException('Inserisci le quattro cifre del codice');
     }
     final saltBytes = base64Url.decode(salt);
     if (saltBytes.length != 32) {

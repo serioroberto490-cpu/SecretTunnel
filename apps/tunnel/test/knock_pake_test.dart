@@ -17,8 +17,8 @@ void main() {
     final verified = server.verify(client.publicValue, client.proof);
     expect(client.verify(verified.proof), verified.key);
     final tokens = KnockPake.tokens(verified.key, identity);
-    expect(tokens.toInitiator, isNot(tokens.toReceiver));
-    expect(tokens.toInitiator.length, 43);
+    expect(tokens.toPinHost, isNot(tokens.toPinClient));
+    expect(tokens.toPinHost.length, 43);
   });
 
   test('PIN errato e contesto/certificato sostituito non autenticano', () {
@@ -26,7 +26,7 @@ void main() {
     final host = KnockPinHost.create(identity);
     for (final changedIdentity in [false, true]) {
       final server = host.challenge();
-      final wrong = host.code == '000000' ? '000001' : '000000';
+      final wrong = host.code == '0000' ? '0001' : '0000';
       final client = KnockClientAttempt.create(
         identity: changedIdentity ? '$identity-modificato' : identity,
         code: changedIdentity ? host.code : wrong,

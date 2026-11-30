@@ -1,5 +1,16 @@
 # Collaudo
 
+## Riconnessione LAN 0.4.8 build 13
+
+- Il test su loopback riapre Tunnel con l'associazione salvata, lascia in
+  attesa la verifica del vecchio indirizzo e riceve via UDP un annuncio
+  compatibile con le versioni precedenti.
+- Il nuovo indirizzo viene verificato e salvato; file trasferiti in entrambe
+  le direzioni senza nuova bussata. Un rifiuto autenticato è segnalato senza
+  eliminare il peer.
+- La prova con il setup su un PC già configurato e l'altro dispositivo
+  sulla sua versione precedente resta da fare.
+
 ## Interfaccia check mix 0.4.6 build 11
 
 - 40 test Flutter superati, inclusi comparsa/scomparsa di «Ascolta mix»

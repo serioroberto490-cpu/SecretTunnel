@@ -8,6 +8,8 @@ import 'package:flutter/foundation.dart';
 import 'knock_pake.dart';
 import 'models.dart';
 
+const knockPath = '/v2/knock';
+
 typedef KnockTransport = Future<Map<String, dynamic>> Function({
   required String host,
   required int atPort,
@@ -57,9 +59,11 @@ class IncomingKnock {
   int attempts = 0;
   String? error;
   bool dismissed = false;
-  KnockClientAttempt? _client;
+  KnockPinHost? _pinHost;
+  KnockServerAttempt? _serverAttempt;
   String? _attemptId;
-  String? _attemptCode;
+  Map<String, String>? _completedProof;
+  String? get code => state == KnockState.accepted ? _pinHost?.code : null;
   bool get active =>
       state == KnockState.waiting || state == KnockState.accepted;
 }
@@ -75,8 +79,10 @@ class OutgoingKnock {
   final DateTime expiresAt;
   KnockState state = KnockState.waiting;
   String? error;
-  String? _code;
-  String? get code => state == KnockState.accepted ? _code : null;
+  int attempts = 0;
+  KnockClientAttempt? _client;
+  String? _attemptId;
+  String? _attemptCode;
   bool get active =>
       state == KnockState.waiting || state == KnockState.accepted;
 }
@@ -112,19 +118,14 @@ class KnockPairing extends ChangeNotifier {
   IncomingKnock? get latestIncoming =>
       _incoming.values.where((item) => !item.dismissed).lastOrNull;
   OutgoingKnock? outgoing;
-  KnockPinHost? _pinHost;
-  KnockServerAttempt? _serverAttempt;
-  String? _attemptId;
-  int _attemptCount = 0;
   bool _busy = false;
-  bool get busy => _busy;
+  bool get busy => _busy || _preparing || _verifying;
   bool _polling = false;
   bool _preparing = false;
   bool _verifying = false;
   bool _disposed = false;
   DateTime? _lastIncoming;
   Timer? _timer;
-  Map<String, String>? _completedProof;
 
   void _changed() {
     if (!_disposed) notifyListeners();
@@ -170,17 +171,16 @@ class KnockPairing extends ChangeNotifier {
   }
 
   void _clearSecrets() {
-    outgoing?._code = null;
-    _pinHost = null;
-    _serverAttempt = null;
-    _attemptId = null;
-    _completedProof = null;
+    outgoing?._client = null;
+    outgoing?._attemptId = null;
+    outgoing?._attemptCode = null;
   }
 
   void _clearIncoming(IncomingKnock item) {
-    item._client = null;
+    item._pinHost = null;
+    item._serverAttempt = null;
     item._attemptId = null;
-    item._attemptCode = null;
+    item._completedProof = null;
   }
 
   void dismissIncoming() {
@@ -193,6 +193,8 @@ class KnockPairing extends ChangeNotifier {
   Future<void> start(NearbyDevice device) async {
     expire();
     if (_preparing ||
+        _busy ||
+        _verifying ||
         outgoing?.active == true ||
         incoming != null ||
         !enabled()) {
@@ -208,23 +210,18 @@ class KnockPairing extends ChangeNotifier {
     _preparing = true;
     _clearSecrets();
     final request = randomToken();
-    final context = KnockPake.identity(request, localId(), device.id);
     try {
-      final host = await Isolate.run(() => KnockPinHost.create(context));
-      if (_disposed || !enabled()) throw KnockFault('Associazione annullata');
       final out = OutgoingKnock(
         requestId: request,
         device: device,
         expiresAt: DateTime.now().add(lifetime),
       );
       outgoing = out;
-      _pinHost = host;
-      _attemptCount = 0;
       final response = await transport(
         host: device.host,
         atPort: device.port,
         fingerprint: device.id,
-        path: '/v1/knock/request',
+        path: '$knockPath/request',
         body: {
           'request': request,
           'id': localId(),
@@ -256,16 +253,19 @@ class KnockPairing extends ChangeNotifier {
         host: out.device.host,
         atPort: out.device.port,
         fingerprint: out.device.id,
-        path: '/v1/knock/status',
+        path: '$knockPath/status',
         body: {'request': out.requestId, 'id': localId()},
       );
       if (!identical(outgoing, out) || !out.active) return;
       if (response['state'] == 'accepted') {
         out.state = KnockState.accepted;
-        out._code = _pinHost?.code;
-      } else if (response['state'] != 'waiting') {
+      } else if (response['state'] != 'waiting' &&
+          !_busy &&
+          !(response['state'] == 'complete' && out._client != null)) {
         out.state = response['state'] == 'rejected'
             ? KnockState.rejected
+            : response['state'] == 'failed'
+            ? KnockState.failed
             : KnockState.expired;
         _clearSecrets();
       }
@@ -278,18 +278,40 @@ class KnockPairing extends ChangeNotifier {
     }
   }
 
-  void acceptIncoming() {
+  Future<void> acceptIncoming() async {
     expire();
     final item = incoming;
-    if (item == null || item.state != KnockState.waiting || !enabled()) {
+    if (item == null ||
+        item.state != KnockState.waiting ||
+        !enabled() ||
+        _preparing) {
       throw KnockFault('Richiesta scaduta o non disponibile');
     }
-    item.state = KnockState.accepted;
+    _preparing = true;
     _changed();
+    try {
+      final identity = KnockPake.identity(
+        item.requestId,
+        localId(),
+        item.device.id,
+      );
+      final host = await Isolate.run(() => KnockPinHost.create(identity));
+      if (_disposed ||
+          !enabled() ||
+          item.state != KnockState.waiting ||
+          !DateTime.now().isBefore(item.expiresAt)) {
+        throw KnockFault('Richiesta scaduta o annullata');
+      }
+      item._pinHost = host;
+      item.state = KnockState.accepted;
+    } finally {
+      _preparing = false;
+      _changed();
+    }
   }
 
   void rejectIncoming() {
-    if (_busy) throw KnockFault('Attendi la verifica in corso');
+    if (_verifying) throw KnockFault('Attendi la verifica in corso');
     final item = incoming;
     if (item != null) {
       item.state = KnockState.rejected;
@@ -298,17 +320,17 @@ class KnockPairing extends ChangeNotifier {
     _changed();
   }
 
-  Future<void> completeIncoming(String code) async {
+  Future<void> completeOutgoing(String code) async {
     expire();
-    final item = incoming;
+    final item = outgoing;
     if (_busy ||
         item == null ||
         item.state != KnockState.accepted ||
         !enabled()) {
       throw KnockFault('Richiesta non disponibile');
     }
-    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
-      throw KnockFault('Inserisci le sei cifre mostrate a chi ha bussato');
+    if (!RegExp(r'^[0-9]{4}$').hasMatch(code)) {
+      throw KnockFault('Inserisci le quattro cifre mostrate dal destinatario');
     }
     _busy = true;
     item.error = null;
@@ -319,13 +341,14 @@ class KnockPairing extends ChangeNotifier {
       localId(),
     );
     try {
+      if (_disposed || !enabled()) throw KnockFault('Associazione annullata');
       if (item._client == null || item._attemptCode != code) {
-        _clearIncoming(item);
+        _clearSecrets();
         final challenge = await transport(
           host: item.device.host,
           atPort: item.device.port,
           fingerprint: item.device.id,
-          path: '/v1/knock/challenge',
+          path: '$knockPath/challenge',
           body: {'request': item.requestId, 'id': localId()},
         );
         item.attempts++;
@@ -341,6 +364,11 @@ class KnockPairing extends ChangeNotifier {
             serverPublic: serverPublic,
           ),
         );
+        if (!item.active ||
+            !enabled() ||
+            !DateTime.now().isBefore(item.expiresAt)) {
+          throw KnockFault('Richiesta annullata o scaduta');
+        }
         item._client = client;
         item._attemptId = attemptId;
         item._attemptCode = code;
@@ -355,7 +383,7 @@ class KnockPairing extends ChangeNotifier {
         host: item.device.host,
         atPort: item.device.port,
         fingerprint: item.device.id,
-        path: '/v1/knock/proof',
+        path: '$knockPath/proof',
         body: {
           'request': item.requestId,
           'id': localId(),
@@ -377,22 +405,20 @@ class KnockPairing extends ChangeNotifier {
           name: item.device.name,
           host: item.device.host,
           port: item.device.port,
-          sendToken: tokens.toInitiator,
-          receiveToken: tokens.toReceiver,
+          sendToken: tokens.toPinHost,
+          receiveToken: tokens.toPinClient,
         )..seen = DateTime.now(),
       );
       item.state = KnockState.complete;
-      _clearIncoming(item);
+      _clearSecrets();
     } on Object catch (error) {
       // Preserve the same public/proof after a lost response, so an explicit
       // retry can recover without authorizing a second peer or guessing again.
-      if (error is FormatException || error is HttpException) {
-        _clearIncoming(item);
-      }
+      if (error is FormatException || error is HttpException) _clearSecrets();
       item.error = 'Associazione non riuscita: controlla il codice e la rete.';
-      if (item.attempts >= 3) {
+      if (item.attempts >= 3 && item._client == null) {
         item.state = KnockState.failed;
-        _clearIncoming(item);
+        _clearSecrets();
         item.error = 'Tre tentativi esauriti. Serve una nuova bussata.';
       }
       rethrow;
@@ -404,7 +430,7 @@ class KnockPairing extends ChangeNotifier {
 
   Future<void> cancelOutgoing() async {
     final out = outgoing;
-    if (out == null || !out.active || _verifying) return;
+    if (out == null || !out.active || _busy) return;
     out.state = KnockState.cancelled;
     _clearSecrets();
     _changed();
@@ -413,7 +439,7 @@ class KnockPairing extends ChangeNotifier {
         host: out.device.host,
         atPort: out.device.port,
         fingerprint: out.device.id,
-        path: '/v1/knock/cancel',
+        path: '$knockPath/cancel',
         body: {'request': out.requestId, 'id': localId()},
       );
     } on Object {
@@ -447,7 +473,7 @@ class KnockPairing extends ChangeNotifier {
     if (!validToken(request) || !validId(peerId) || peerId == localId()) {
       throw KnockFault('Richiesta non valida');
     }
-    if (path == '/v1/knock/request') {
+    if (path == '$knockPath/request') {
       if (!enabled() || outgoing?.active == true || _preparing) {
         throw KnockFault('Il dispositivo non accetta bussate');
       }
@@ -483,81 +509,82 @@ class KnockPairing extends ChangeNotifier {
       _changed();
       return {'request': request, 'state': 'waiting'};
     }
-    if (path == '/v1/knock/status' || path == '/v1/knock/cancel') {
+    if (path == '$knockPath/status' || path == '$knockPath/cancel') {
       final item = _incoming[request];
       if (item == null ||
           item.device.id != peerId ||
           item.device.host != remoteHost) {
         throw KnockFault('Richiesta non disponibile');
       }
-      if (path.endsWith('/cancel') && !_busy && item.active) {
+      if (path.endsWith('/cancel') && !_verifying && item.active) {
         item.state = KnockState.cancelled;
         _clearIncoming(item);
         _changed();
       }
       return {'request': request, 'state': item.state.name};
     }
-    final out = outgoing;
+    final out = _incoming[request];
     if (out == null ||
-        out.requestId != request ||
         out.device.id != peerId ||
         out.device.host != remoteHost ||
         !enabled() ||
         !DateTime.now().isBefore(out.expiresAt)) {
       throw KnockFault('Bussata scaduta o non disponibile');
     }
-    if (path == '/v1/knock/challenge') {
-      if (!out.active || _pinHost == null || _verifying) {
+    if (path == '$knockPath/challenge') {
+      if (out.state != KnockState.accepted ||
+          out._pinHost == null ||
+          _verifying) {
         throw KnockFault('Associazione non disponibile');
       }
-      if (_serverAttempt == null) {
-        if (_attemptCount >= 3 || _preparing) {
+      if (out._serverAttempt == null) {
+        if (out.attempts >= 3 || _preparing) {
           throw KnockFault('Tentativi esauriti');
         }
-        _attemptCount++;
+        out.attempts++;
         _preparing = true;
         try {
-          final host = _pinHost!;
+          final host = out._pinHost!;
           final attempt = await Isolate.run(host.challenge);
           if (!out.active ||
               !enabled() ||
               !DateTime.now().isBefore(out.expiresAt)) {
             throw KnockFault('Bussata scaduta');
           }
-          _serverAttempt = attempt;
-          _attemptId = randomToken();
+          out._serverAttempt = attempt;
+          out._attemptId = randomToken();
         } finally {
           _preparing = false;
         }
       }
       return {
-        'attempt': _attemptId,
-        'salt': base64Url.encode(_pinHost!.salt),
-        'public': _serverAttempt!.publicValue,
+        'attempt': out._attemptId,
+        'salt': base64Url.encode(out._pinHost!.salt),
+        'public': out._serverAttempt!.publicValue,
       };
     }
-    if (path == '/v1/knock/proof') {
+    if (path == '$knockPath/proof') {
       final attempt = _string(body, 'attempt', 43);
       final public = _string(body, 'public', 768);
       final proof = _string(body, 'proof', 64);
-      if (_completedProof != null &&
+      if (out._completedProof != null &&
           out.state == KnockState.complete &&
-          _completedProof!['attempt'] == attempt &&
-          _completedProof!['public'] == public &&
-          _completedProof!['clientProof'] == proof) {
-        return {'proof': _completedProof!['serverProof']};
+          out._completedProof!['attempt'] == attempt &&
+          out._completedProof!['public'] == public &&
+          out._completedProof!['clientProof'] == proof) {
+        return {'proof': out._completedProof!['serverProof']};
       }
-      if (_serverAttempt == null ||
-          attempt != _attemptId ||
+      if (out._serverAttempt == null ||
+          attempt != out._attemptId ||
           _verifying ||
           !out.active) {
         throw KnockFault('Tentativo non disponibile');
       }
       _verifying = true;
-      final server = _serverAttempt!;
+      final server = out._serverAttempt!;
       // Consume before verification: at most one guess per challenge.
-      _serverAttempt = null;
-      _attemptId = null;
+      out._serverAttempt = null;
+      out._attemptId = null;
       try {
         final verified = await Isolate.run(() => server.verify(public, proof));
         if (!out.active ||
@@ -575,25 +602,24 @@ class KnockPairing extends ChangeNotifier {
             name: out.device.name,
             host: out.device.host,
             port: out.device.port,
-            sendToken: tokens.toReceiver,
-            receiveToken: tokens.toInitiator,
+            sendToken: tokens.toPinClient,
+            receiveToken: tokens.toPinHost,
           )..seen = DateTime.now(),
         );
-        _completedProof = {
+        out._completedProof = {
           'attempt': attempt,
           'public': public,
           'clientProof': proof,
           'serverProof': verified.proof,
         };
         out.state = KnockState.complete;
-        out._code = null;
-        _pinHost = null;
+        out._pinHost = null;
         _changed();
         return {'proof': verified.proof};
       } on Object {
-        if (_attemptCount >= 3) {
+        if (out.attempts >= 3) {
           out.state = KnockState.failed;
-          _clearSecrets();
+          _clearIncoming(out);
         }
         _changed();
         throw KnockFault(

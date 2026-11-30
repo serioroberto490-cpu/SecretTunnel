@@ -1096,13 +1096,42 @@ class _TunnelHomeState extends State<TunnelHome> with WidgetsBindingObserver {
       ],
     ),
     const SizedBox(height: 16),
-    const Text(
-      'Scansiona o incolla soltanto inviti mostrati dai tuoi dispositivi.',
+    Text('Dispositivi', style: Theme.of(context).textTheme.titleLarge),
+    OutlinedButton.icon(
+      onPressed: service.listening ? () => guard(service.scanNetwork) : null,
+      icon: const Icon(Icons.wifi_find),
+      label: const Text('Cerca nella rete'),
     ),
+    if (service.nearby.isEmpty)
+      const Text(
+        'Nessun nuovo dispositivo trovato. Apri Tunnel e attiva la visibilità sull’altro dispositivo.',
+      ),
+    for (final device in service.nearby)
+      ListTile(
+        title: Text(device.name),
+        subtitle: Text('Da associare · ${device.host}'),
+        trailing: TextButton(
+          onPressed:
+              service.listening &&
+                  service.visibleToNewDevices &&
+                  !service.knocks.busy &&
+                  service.knocks.outgoing?.active != true &&
+                  service.knocks.incoming == null
+              ? () => guard(() => service.knocks.start(device))
+              : null,
+          child: const Text('Bussa'),
+        ),
+      ),
     for (final peer in service.peers)
       ListTile(
         title: Text(peer.name),
-        subtitle: Text('${peer.host}:${peer.port}'),
+        subtitle: Text(
+          '${peer.associationRejected
+              ? "L’altro dispositivo non riconosce l’associazione"
+              : peer.online
+              ? "Associato · online"
+              : "Associato · offline"} · ${peer.host}',
+        ),
         trailing: IconButton(
           tooltip: 'Revoca associazione',
           icon: const Icon(Icons.link_off),

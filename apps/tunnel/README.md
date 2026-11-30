@@ -1,13 +1,13 @@
 # Tunnel — prima implementazione funzionale
 
-Pre-release sperimentale: 0.4.6 build 11 per Android, Windows e VST3.
-Pacchetti in `dist/releases/v0.4.6/` dalla root; versioni precedenti separate.
+Pre-release: 0.4.8 build 13 per Android, Windows e VST3.
+Pacchetti in `dist/releases/v0.4.8/` dalla root; versioni precedenti separate.
 Il [check mix](../../docs/audio-mix-check.md) è collegato nei sorgenti, con VST3,
 trasporto LAN cifrato e player Android a schermo spento; resta il collaudo fisico.
 APK Android debug, setup Windows, ZIP portatile e VST3 Release compilati.
 Il setup può installare e aggiornare anche il VST3, ricordando il percorso scelto.
-Distribuzione privata: [note della versione](../../docs/releases/v0.4.6.md)
-e [istruzioni di prova](../../docs/releases/ISTRUZIONI-v0.4.6.md).
+Distribuzione privata: [note della versione](../../docs/releases/v0.4.8.md)
+e [istruzioni di prova](../../docs/releases/ISTRUZIONI-v0.4.8.md).
 La versione compare nell'intestazione e nelle Impostazioni.
 
 Flutter 3.50+ / Dart 3.14+, Android e Windows.
@@ -17,7 +17,8 @@ Flutter 3.50+ / Dart 3.14+, Android e Windows.
 - Nome del “Bagno” e associazioni persistenti nel secure storage.
 - Inviti QR e testo, monouso e validi 5 minuti; scanner QR su Android.
 - Scoperta IPv4 dei dispositivi già associati e delle nuove porte “Da associare · Bussa”.
-- Bussata con consenso, PIN mostrato a chi bussa e inserito dal destinatario; SRP-6a, scadenza entro due minuti e massimo tre tentativi.
+- Ricerca LAN in **Impostazioni → Dispositivi**; gli indirizzi delle associazioni riconosciute si aggiornano automaticamente.
+- Bussata con consenso e PIN a quattro cifre mostrato al destinatario, da inserire sul dispositivo che ha bussato; SRP-6a, scadenza entro due minuti e massimo tre tentativi.
 - Visibilità ai nuovi dispositivi configurabile; il nome LAN non prova l'identità.
 - Prototipo check mix: VST3 Windows → PCM float stereo 48 kHz → Android,
   UDP AES-GCM, buffer di rete, servizio media e Stop silenzioso dalla notifica.
@@ -68,7 +69,9 @@ Il pacchetto APK debug non è una release firmata per distribuzione pubblica.
 3. Aprire Tunnel su entrambi i dispositivi.
 4. Impostazioni → nome del “Bagno”.
 5. Abilitare “Rendimi visibile ai nuovi dispositivi”; nel corridoio di un dispositivo selezionare la nuova porta e premere “Bussa”.
-6. Sull'altro dispositivo premere “Accetta” e inserire il codice mostrato **a chi ha bussato**.
+6. Sul dispositivo che riceve la bussata premere “Accetta”; inserire il codice
+   mostrato lì **sul dispositivo che ha bussato**. Per il nuovo flusso servono
+   entrambe le app aggiornate.
 7. Selezionare la porta del dispositivo disponibile, aggiungere un piccolo file e inviare.
 8. Sul destinatario verificare la vaschetta, salvarne una copia e provare “Pulisci”.
 

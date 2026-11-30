@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.8 — build 13 (pre-release)
+
+- Ripristino dei collegamenti esistenti: gli annunci con un nuovo indirizzo
+  vengono verificati anche se il vecchio indirizzo non risponde. Nelle
+  Impostazioni, un rifiuto dell'associazione è distinto dallo stato offline.
+
+## 0.4.7 — build 12 (pre-release)
+
+- Impostazioni → Dispositivi → Cerca nella rete. Gli indirizzi cambiati vengono salvati dopo verifica dell'identità, mantenendo le associazioni.
+- Bussa: il destinatario mostra quattro cifre dopo Accetta; chi ha bussato le inserisce. Restano PIN monouso, due minuti, tre tentativi e QR/inviti.
+
 ## 0.4.6 — build 11 (pre-release sperimentale)
 
 - Check mix: stato essenziale durante l'ascolto; contatori e rete nei dettagli richiudibili. «Ascolta mix» compare soltanto se il PC associato rileva il VST3.

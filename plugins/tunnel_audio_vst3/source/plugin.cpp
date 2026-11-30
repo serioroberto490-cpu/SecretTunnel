@@ -419,7 +419,7 @@ class View final : public EditorView {
     SelectObject(dc, old_brush); SelectObject(dc, old_pen); DeleteObject(pen);
     SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(190, 211, 230));
     RECT title{20, 12, 500, 36};
-    DrawTextW(dc, L"TUNNEL AUDIO - prototipo 0.4.6", -1, &title, DT_LEFT | DT_SINGLELINE);
+    DrawTextW(dc, L"TUNNEL AUDIO - prototipo 0.4.8", -1, &title, DT_LEFT | DT_SINGLELINE);
     RECT button{20, 245, 500, 268};
     DrawTextW(dc, enabled ? L"ABILITAZIONE ON - clic sulla porta per spegnere"
                          : L"OFF - omino fermo: clic sulla porta per abilitare",
@@ -453,9 +453,9 @@ using namespace Steinberg;
 using namespace Steinberg::Vst;
 BEGIN_FACTORY_DEF("RS ecosystem", "", "")
 DEF_CLASS2(INLINE_UID_FROM_FUID(tunnel_plugin::kProcessorId), PClassInfo::kManyInstances,
-    kVstAudioEffectClass, "Tunnel Audio", 0, "Fx|Tools", "0.4.6", kVstVersionString,
+    kVstAudioEffectClass, "Tunnel Audio", 0, "Fx|Tools", "0.4.8", kVstVersionString,
     tunnel_plugin::Processor::create)
 DEF_CLASS2(INLINE_UID_FROM_FUID(tunnel_plugin::kControllerId), PClassInfo::kManyInstances,
-    kVstComponentControllerClass, "Tunnel Audio Controller", 0, "", "0.4.6",
+    kVstComponentControllerClass, "Tunnel Audio Controller", 0, "", "0.4.8",
     kVstVersionString, tunnel_plugin::Controller::create)
 END_FACTORY

@@ -19,12 +19,14 @@ Non è un protocollo sottoposto ad audit esterno.
 
 Non sono richiesti account, certificati pubblici, porte aperte sul router o servizi Internet.
 
-### Associazione “Bussa” (0.3.0)
+### Associazione “Bussa”
 
-1. Con la visibilità attiva, i dispositivi sconosciuti compaiono come porte “Da associare · Bussa”.
+1. Con la visibilità attiva, i dispositivi sconosciuti compaiono nel Corridoio
+   e in **Impostazioni → Dispositivi → Cerca nella rete**.
 2. Chi bussa apre una richiesta al certificato annunciato. Il destinatario accetta o rifiuta.
-3. Solo dopo l'accettazione, chi ha bussato vede il PIN monouso a sei cifre, da inserire sul destinatario.
-4. Il destinatario autentica il PIN con SRP-6a di PointyCastle: gruppo RFC 5054 a 3072 bit, SHA-256, sale casuale a 256 bit.
+3. Solo dopo l'accettazione, il destinatario mostra il PIN monouso a quattro cifre.
+   Il codice va digitato sul dispositivo che ha bussato.
+4. Chi ha bussato verifica il PIN con SRP-6a di PointyCastle: gruppo RFC 5054 a 3072 bit, SHA-256, sale casuale a 256 bit.
 5. Entrambi verificano le prove SRP. La relativa identità di protocollo comprende versione, richiesta casuale e impronte TLS di entrambi i dispositivi, in ordine.
 6. Dalla chiave SRP vengono derivati con HMAC-SHA256 due token distinti per le due direzioni. Le impronte diventano fidate solo dopo la verifica.
 
@@ -54,7 +56,7 @@ Porta TCP preferita: **45872**. Se occupata, viene scelta una porta libera, visi
 Endpoint:
 
 - `POST /v1/pair`: associazione tramite invito.
-- `POST /v1/knock/{request,status,cancel,challenge,proof}`: consenso e autenticazione SRP della bussata; nessun accesso ai file.
+- `POST /v2/knock/{request,status,cancel,challenge,proof}`: consenso e autenticazione SRP della bussata; nessun accesso ai file. Richiede entrambe le app aggiornate.
 - `GET /v1/status`: stato/nome del dispositivo; richiede autorizzazione.
 - `GET /v1/receipt/{id}`: ricevuta di un invio precedente; richiede autorizzazione.
 - `POST /v1/file/{id}`: corpo binario in streaming; richiede autorizzazione.
@@ -72,6 +74,13 @@ Nomi remoti non sono mai usati come percorsi interni. Non si eseguono file autom
 La prima versione usa **broadcast UDP IPv4 sulla porta 45871**, non mDNS.
 Ogni 8 secondi annuncia protocollo, impronta e porta; con visibilità attiva aggiunge nome e supporto “Bussa”.
 Un annuncio non autorizza né autentica: per aggiornare l'indirizzo di un dispositivo già associato occorre una verifica TLS autenticata.
+La ricerca invia subito una richiesta di presenza sulla stessa LAN. Il nuovo
+indirizzo, una volta autenticato, viene salvato senza cambiare associazione.
+Due dispositivi con lo stesso nome ma impronte diverse restano distinti.
+Un indirizzo appena annunciato può essere verificato anche mentre è in corso
+la verifica dell'indirizzo salvato. Una risposta tardiva del vecchio indirizzo
+non modifica lo stato di quello nuovo. Un rifiuto delle credenziali dopo TLS
+verificato è mostrato separatamente dallo stato offline nelle Impostazioni.
 I dispositivi sconosciuti sono elencati separatamente, senza token né permessi; massimo 64 candidati, rimossi dopo circa 24 secondi senza annunci.
 Versioni precedenti continuano a usare QR/inviti e non compaiono come nuove porte “Bussa”.
 

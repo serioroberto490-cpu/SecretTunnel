@@ -78,11 +78,11 @@ void main() {
     await fixture.start();
     fixture.b.rejectIncoming();
     await waitFor(() => fixture.a.outgoing!.state == KnockState.rejected);
-    expect(fixture.a.outgoing!.code, isNull);
+    expect(fixture.b.latestIncoming!.code, isNull);
     await expectLater(fixture.start(), throwsA(isA<HttpException>()));
     fixture.bEnabled = false;
     await expectLater(
-      fixture.b.handle('/v1/knock/request', {
+      fixture.b.handle('$knockPath/request', {
         'request': randomToken(),
         'id': fixture.aId,
         'name': 'a',
@@ -109,7 +109,7 @@ void main() {
     expired.b.expire();
     expect(expired.a.outgoing!.state, KnockState.expired);
     expect(expired.b.incoming, isNull);
-    expect(expired.a.outgoing!.code, isNull);
+    expect(expired.b.latestIncoming!.code, isNull);
     expect(expired.aPeers, isEmpty);
     expect(expired.bPeers, isEmpty);
   });
@@ -120,17 +120,18 @@ void main() {
       final fixture = PairFixture();
       addTearDown(fixture.dispose);
       await fixture.start();
-      fixture.b.acceptIncoming();
-      await waitFor(() => fixture.a.outgoing!.code != null);
-      final code = fixture.a.outgoing!.code!;
+      await fixture.b.acceptIncoming();
+      await waitFor(() => fixture.a.outgoing!.state == KnockState.accepted);
+      final code = fixture.b.incoming!.code!;
       fixture.dropProofResponse = true;
       await expectLater(
-        fixture.b.completeIncoming(code),
+        fixture.a.completeOutgoing(code),
         throwsA(isA<SocketException>()),
       );
-      expect(fixture.aPeers, hasLength(1));
-      expect(fixture.bPeers, isEmpty);
-      await fixture.b.completeIncoming(code);
+      expect(fixture.aPeers, isEmpty);
+      expect(fixture.bPeers, hasLength(1));
+      await Future<void>.delayed(const Duration(milliseconds: 2100));
+      await fixture.a.completeOutgoing(code);
       expect(fixture.aPeers, hasLength(1));
       expect(fixture.bPeers, hasLength(1));
       expect(
