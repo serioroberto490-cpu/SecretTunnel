@@ -26,6 +26,8 @@ try {
   if ($BuildWindows) {
     & $flutter build windows --release
     if ($LASTEXITCODE -ne 0) { throw 'Build Windows fallita' }
+    & (Join-Path $PSScriptRoot 'update-test-pc.ps1')
+    if ($LASTEXITCODE -ne 0) { throw 'Aggiornamento portatile di prova fallito' }
   }
   if ($BuildAndroid) {
     & $flutter build apk --debug

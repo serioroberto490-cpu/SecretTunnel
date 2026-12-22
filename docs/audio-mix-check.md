@@ -248,6 +248,7 @@ APK e app Windows si compilano con `flutter build apk --debug` e
 dalla root. Solo dopo la verifica di
 versioni, firma APK e test, `scripts/stage-mix-release.ps1 -VstSdkRoot C:\percorso\vst3sdk`
 prepara gli archivi e checksum, senza sovrascrivere una release già presente.
+Vedi [Release](RELEASES.md) per prerequisiti, manifest e verifica di un archivio esistente.
 
 Test iniziali: ring wrap/overflow, stereo, trasparenza locale 64 bit,
 guardie di cattura, eliminazione della coda precedente, 200.000 frame concorrenti,

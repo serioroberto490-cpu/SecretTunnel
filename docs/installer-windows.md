@@ -80,9 +80,10 @@ Unica fonte della versione: `apps/tunnel/pubspec.yaml`.
 .\scripts\build-installer.ps1 -SkipBuild -VstSdkRoot C:\percorso\vst3sdk
 .\scripts\test-installer-cleanup.ps1
 .\scripts\test-installer-vst3.ps1
-.\scripts\package.ps1
-.\scripts\update-test-pc.ps1
 ```
+
+`verify.ps1 -BuildWindows` aggiorna anche `test-pc/Release/`. Per l'archivio
+distribuibile e i checksum segui la [procedura release](RELEASES.md).
 
 Il compilatore Inno Setup è necessario solo sul PC di sviluppo.
 La versione installata del compilatore indica uso non commerciale: prima di un utilizzo commerciale verificare i termini e la licenza Inno Setup.

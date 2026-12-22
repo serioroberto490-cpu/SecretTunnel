@@ -1,111 +1,48 @@
 # Tunnel
 
-**Pre-release: 0.4.8 — build 13.**
-Versione corrente dei sorgenti app: `apps/tunnel/pubspec.yaml` (`version: 0.4.8+13`).
-Il prototipo [check mix REAPER](docs/audio-mix-check.md) è collegato nei sorgenti:
-VST3, trasporto cifrato, player Android e priorità dei file. Deve ancora essere
-collaudato sul telefono fisico; i pacchetti sono destinati a prove private.
-APK Android debug, setup Windows con VST3 facoltativo, ZIP portatile e VST3
-Release **0.4.8** sono preparati in `dist/releases/v0.4.8/`, esclusa da Git.
-Le versioni precedenti restano separate e non vengono sostituite.
-L'aggiornamento precedente del solo APK resta in `dist/releases/v0.4.4/`.
-La versione è visibile sotto il titolo **TUNNEL** e nelle Impostazioni.
+Tunnel scambia file e foto tra PC Windows e telefoni Android sulla stessa rete locale. Con il plugin **Tunnel Audio** per REAPER puoi anche ascoltare il mix sul telefono.
 
-- [Novità e pubblicazione della 0.4.8](docs/releases/v0.4.8.md)
-- [Installazione e prova della riconnessione](docs/releases/ISTRUZIONI-v0.4.8.md)
-- [Prova del check mix](docs/audio-mix-check.md)
-- [Versione precedente 0.3.0](docs/releases/v0.3.0.md)
+**Versione dei sorgenti: 0.4.8, build 13.** Per questa versione sono stati preparati il setup Windows, l'APK Android debug e gli ZIP di Windows portatile e del VST3.
 
-Applicazione per scambiare manualmente file e foto tra Android e PC Windows sulla stessa rete locale.
+- [Download su GitHub Releases](https://github.com/serioroberto490-cpu/SecretTunnel/releases) — serve accesso al repository privato.
+- [Installazione, aggiornamento e prova della riconnessione](docs/releases/ISTRUZIONI-v0.4.8.md)
+- [Changelog](CHANGELOG.md) · [Note 0.4.8](docs/releases/v0.4.8.md) · [Guida al check mix](docs/audio-mix-check.md)
 
-## Concept
+![Icona di Tunnel](apps/tunnel/android/app/src/main/res/mipmap-mdpi/ic_launcher.png)
 
-Ogni dispositivo è un “Bagno”: una porta in un corridoio di una stazione di servizio abbandonata. Le porte disponibili sono semiaperte e debolmente illuminate; quelle offline sono chiuse e scure. Il nome e lo stato restano sempre leggibili.
+## Installa e prova
 
-Si scelgono i destinatari, si aggiungono i file e si aziona lo sciacquone. I file ricevuti finiscono in una vaschetta temporanea privata: solo chi riceve decide se salvarli altrove o eliminarli.
+| Piattaforma | Pacchetto | Come iniziare |
+|---|---|---|
+| Windows x64 | `Tunnel-Setup-0.4.8-build13-x64.exe` | Installa per l'utente corrente. Il VST3 è facoltativo. Per aggiornare, esci dall'icona di Tunnel vicino all'orologio e avvia il setup senza disinstallare. Il setup non è firmato. |
+| Windows x64 portatile | `Tunnel-0.4.8-build13-windows-x64.zip` | Estrai tutto lo ZIP e avvia `tunnel.exe`. |
+| Android | `Tunnel-0.4.8-build13-android-debug.apk` | Installa l'APK di prova. Per aggiornare, usa un APK con la stessa firma senza disinstallare. |
 
-**Niente suoni. Animazioni minime. Priorità a leggerezza e chiarezza.**
+1. Apri Tunnel su entrambi i dispositivi collegati alla stessa rete. Su Windows consenti l'accesso alla rete privata quando richiesto.
+2. Vai in **Impostazioni → Dispositivi → Cerca nella rete**. Per un nuovo dispositivo visibile, scegli **Bussa**: il destinatario accetta e mostra un codice di quattro cifre a chi ha bussato. Puoi usare anche QR o invito di testo.
+3. Scegli il dispositivo associato, aggiungi un file e invialo. Il destinatario lo trova nella vaschetta e decide dove salvarlo.
 
-## Stato
+Se i dispositivi sono già associati, lasciali associati: Tunnel verifica un nuovo indirizzo prima di salvarlo. Su Windows, la **X** lascia Tunnel attivo nell'area di notifica; per chiuderlo usa **Esci**.
 
-Implementazione funzionale in `apps/tunnel/`: associazione QR/invito o **Bussa** con codice,
-rete LAN, trasferimenti cifrati, coda e vaschetta persistenti.
-Sulla 0.3.0: analisi statica senza problemi e **27 test unit/widget superati**,
-inclusi pairing SRP, trasferimenti HTTPS bidirezionali in loopback e interfaccia.
-Due prove isolate verificano la pulizia mirata del setup con inventario e fallback legacy.
-Firma Android originale conservata; APK debug e setup Windows non firmato restano destinati a test privati.
-Il test nativo Windows di ricezione dopo la X è stato superato sulla 0.2.0, non rieseguito sulla 0.3.0.
-Restano il collaudo Android/PC fisici e l'aggiornamento completo su un PC già configurato.
-Consultare [il README applicativo](apps/tunnel/README.md) per preparazione e prima prova.
+## Ascolta un mix
 
-La tecnologia scelta è **Flutter con Dart**, con una sola applicazione per Android e Windows.
-Consumi e integrazioni native richiedono ancora misurazioni e prove sui dispositivi.
+Inserisci **Tunnel Audio** nel progetto stereo a 48 kHz in REAPER e abilita la sorgente. Sul telefono associato, sotto la porta del PC, tocca **Ascolta mix**. Il check mix serve all'ascolto di verifica; la [guida](docs/audio-mix-check.md) descrive configurazione e limiti.
 
-## Struttura
+## Dati e privacy
 
-```text
-apps/                   Applicazione Flutter per Android e Windows
-packages/               Eventuali componenti condivisi
-docs/requisiti.md        Comportamenti concordati
-docs/architettura.md     Vincoli e proposta tecnica
-docs/interfaccia.md      Schermate e direzione visiva
-docs/roadmap.md          Ordine di implementazione e verifiche
-docs/protocollo-lan.md   Protocollo implementato, sicurezza e limiti
-docs/collaudo.md         Verifiche eseguite e prove sui dispositivi
-scripts/                Verifica e confezionamento delle build
-```
-
-## Principi
-
-- Solo rete locale, nessun account, cloud o server Internet.
-- Associazione esplicita e trasferimenti cifrati tra dispositivi autorizzati.
-- Invio manuale a uno o più dispositivi, con comando “Tutti”.
-- Un tentativo per destinatario: in caso di errore, avviso e attesa di un nuovo comando.
-- Nessuna sincronizzazione automatica di cartelle.
-- Pulizia solo locale, senza toccare originali o copie esportate.
+Trasferimenti e check mix usano la LAN e non richiedono account, cloud o Internet. Tunnel conserva localmente identità, associazioni, coda e vaschetta privata. La pulizia della vaschetta non tocca gli originali o le copie già esportate. La fotocamera Android viene usata per la scansione esplicita del QR.
 
 ## Sviluppo
 
-Preparazione, limiti e comandi di build/test sono documentati in [apps/tunnel/README.md](apps/tunnel/README.md).
-I runner Android e Windows sono stati generati con Flutter.
-Per eseguire controlli e build da PowerShell:
+Prerequisiti: Flutter 3.50 / Dart 3.14; su Windows, Visual Studio con C++/ATL e Windows SDK. Per Android, setup e VST3 consulta la [guida di sviluppo](docs/SVILUPPO.md).
 
 ```powershell
-.\scripts\verify.ps1 -BuildWindows -BuildAndroid
-.\scripts\package.ps1
+.\scripts\verify.ps1
 ```
 
-I pacchetti locali finiscono in `artifacts/`, esclusa da Git.
+- [`apps/tunnel/`](apps/tunnel/README.md): app Android e Windows, runner nativi e test.
+- `plugins/tunnel_audio_vst3/`: plugin **Tunnel Audio**.
+- `installer/` e `scripts/`: setup, verifiche e preparazione pacchetti.
+- [Stato del progetto](docs/STATO-PROGETTO.md) · [Procedura release](docs/RELEASES.md) · [Protocollo LAN](docs/protocollo-lan.md)
 
-## Installer Windows
-
-Con Inno Setup 6 installato:
-
-```powershell
-.\scripts\build-installer.ps1
-.\scripts\package.ps1
-.\scripts\update-test-pc.ps1
-```
-
-L'ultimo installer compilato per utente è `artifacts/Tunnel-Setup-0.3.0-build4-x64.exe`.
-Include i runtime Microsoft app-local, menu Start, collegamento Desktop e avvio automatico facoltativi.
-Non richiede normalmente elevazione e non scarica risorse durante l'installazione.
-Associazione dei dispositivi e consenso firewall per la rete privata restano espliciti.
-Il pacchetto non è firmato digitalmente: Windows può mostrare avvisi di attendibilità.
-Disinstallazione e aggiornamento non eliminano vaschetta o identità in Application Support.
-Gli aggiornamenti sovrascrivono i componenti correnti e rimuovono quelli obsoleti
-inventariati, senza cancellare file personali o copie esportate.
-
-Per verificare anche la ricezione dopo la X:
-
-```powershell
-.\scripts\verify.ps1 -WindowsIntegration
-```
-
-## GitHub
-
-Repository: [SecretTunnel](https://github.com/serioroberto490-cpu/SecretTunnel).
-Distribuzione prevista soltanto da repository **privata**, da verificare con il proprio account.
-Commit, push, tag e pubblicazione della release sono manuali; nessuna GitHub Action.
-I binari si allegano alla release, non si committano nel repository.
-La licenza di distribuzione è ancora da scegliere.
+Il plugin usa il [VST3 SDK di Steinberg](https://github.com/steinbergmedia/vst3sdk); le licenze dei componenti SDK utilizzati sono incluse nel pacchetto del plugin. La licenza di distribuzione di Tunnel resta da definire.

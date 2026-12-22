@@ -34,15 +34,15 @@ Flutter 3.50+ / Dart 3.14+, Android e Windows.
 - Istanza singola Windows e icona del gabinetto stilizzato.
 - Nessun suono; grafica blu senza animazioni decorative.
 
-Verificati 27 test unit/widget, analisi statica, build Windows release e APK Android debug.
-Pulizia del setup verificata con due casi isolati. Il test nativo di ricezione a finestra
-nascosta si riferisce alla 0.2.0, non è stato rieseguito per questa versione.
-Resta da effettuare la prova tra dispositivi fisici.
+Per la 0.4.8 sono stati verificati analisi statica, 42 test Flutter, build Windows Release
+e APK Android debug. Lo [stato del progetto](../../docs/STATO-PROGETTO.md) distingue
+i controlli automatizzati dalle prove fisiche ancora aperte.
 
 ## Sviluppo
 
 Su Windows attivare Modalità sviluppatore per i collegamenti simbolici dei plugin.
 Servono inoltre Visual Studio con C++/ATL e Windows SDK; per Android servono SDK e Java.
+Vedi [Sviluppo](../../docs/SVILUPPO.md) per prerequisiti e avvio da un clone pulito.
 
 ```powershell
 flutter doctor -v
@@ -105,7 +105,8 @@ usa invece un servizio media per continuare l'audio a schermo spento; i file
 sulla coppia coinvolta restano in attesa. Non si attivano servizi al solo avvio dell'app.
 La fotocamera serve soltanto alla scansione esplicita del QR.
 Il lettore QR è incluso nell'APK: non richiede download al primo utilizzo.
-Il salvataggio esterno viene scelto dall'utente; non sono richiesti permessi generali di accesso ai file.
+Il salvataggio esterno viene scelto dall'utente. Il report dei permessi dichiarati
+dall'APK è generato con la [procedura release](../../docs/RELEASES.md).
 
 ## Rete e sicurezza
 
