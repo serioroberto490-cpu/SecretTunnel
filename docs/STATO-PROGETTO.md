@@ -1,6 +1,6 @@
 # Stato di Tunnel
 
-**Base verificata:** 0.4.8 build 13, commit locale `36ea5e8` con tag `v0.4.8`. I pacchetti locali esistono sotto `dist/releases/v0.4.8/`; per la loro provenienza `source_commit` è `null`. Il tag locale non certifica la pubblicazione degli allegati.
+**Sorgenti correnti:** 0.4.9 build 14, pre-release Android. Il player segue l'uscita multimediale di Android per consentire il check mix in cuffia. Windows e VST3 da installare restano alla 0.4.8 build 13.
 
 ## Decisioni da preservare
 
@@ -11,7 +11,8 @@
 
 ## Verifiche e prossimo passo
 
+- La 0.4.9 supera formattazione, analisi, **42 test Flutter** e **6 test JVM Android**. L'APK è pronto in `dist/releases/v0.4.9/`: `versionName` 0.4.9, `versionCode` 14, firma originale e SHA-256 verificati, con report dei permessi e manifest. `source_commit` è `null`: la build precede il commit. Aggiornata anche la portatile di prova `test-pc/Release/` a 0.4.9+14, separata dalla distribuzione Android.
 - La base `36ea5e8` supera formattazione, analisi, **42 test Flutter** e **6 test JVM Android** in un clone locale separato. Nel clone è stato rigenerato il wrapper Gradle 9.5.0. La prova non ricostruisce APK, setup o plugin.
-- Sui pacchetti esistenti sono verificati i quattro checksum, la versione Android e la firma originale. Il report dei permessi viene letto dall'APK effettivo.
+- Per la 0.4.9, la prossima prova fisica è collegare cuffie cablate o USB-C prima e durante l'ascolto, poi verificare Bluetooth e schermo spento. Vedi [istruzioni 0.4.9](releases/ISTRUZIONI-v0.4.9.md).
 - Rimane la prova su un PC già associato: aggiornare solo Windows senza disinstallare, lasciare l'altro dispositivo alla versione precedente, forzare un cambio di indirizzo sulla LAN e verificare sia la riconnessione sia un invio per direzione. Seguire le [istruzioni 0.4.8](releases/ISTRUZIONI-v0.4.8.md). Per il check mix manca ancora un collaudo prolungato su Android a schermo spento.
-- Per ripartire su un altro PC, seguire [Sviluppo](SVILUPPO.md) e ripetere `.\scripts\verify.ps1`. Per una distribuzione autorizzata occorrono SDK VST3 completo, Inno Setup e il backup sicuro della chiave Android originale; nessuno è incluso nel repository.
+- Per ripartire su un altro PC, seguire [Sviluppo](SVILUPPO.md) e ripetere `.\scripts\verify.ps1`. Per distribuire l'APK occorre la chiave Android originale da backup sicuro. Per la release completa servono anche SDK VST3 e Inno Setup.

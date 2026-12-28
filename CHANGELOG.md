@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.9 — build 14 (pre-release Android)
+
+- Check mix: Android sceglie l'uscita multimediale anche se le cuffie vengono
+  collegate durante l'ascolto. La rimozione delle cuffie continua a fermare
+  l'ascolto se Android segnala il passaggio agli altoparlanti.
+
 ## 0.4.8 — build 13 (pre-release)
 
 - Ripristino dei collegamenti esistenti: gli annunci con un nuovo indirizzo

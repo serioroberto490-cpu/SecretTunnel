@@ -2,7 +2,8 @@ param(
   [string]$VstSdkRoot,
   [string]$PluginBuild = 'build\audio-release',
   [string]$AndroidBuildTools = "$env:LOCALAPPDATA\Android\sdk\build-tools\36.0.0",
-  [switch]$VerifyExisting
+  [switch]$VerifyExisting,
+  [switch]$AndroidOnly
 )
 # Package existing, verified builds. No build, install, signing, git or upload.
 $ErrorActionPreference = 'Stop'
@@ -19,7 +20,10 @@ $apkName = "Tunnel-$version-build$build-android-debug.apk"
 $setupName = "Tunnel-Setup-$version-build$build-x64.exe"
 $pluginName = "TunnelAudio-$version-build$build-vst3-windows-x64.zip"
 $portableName = "Tunnel-$version-build$build-windows-x64.zip"
-$packageNames = @($apkName, $portableName, $pluginName, $setupName) | Sort-Object
+$packageNames = @($apkName)
+if (!$AndroidOnly) {
+  $packageNames = @($apkName, $portableName, $pluginName, $setupName) | Sort-Object
+}
 $summaryName = "SHA256SUMS-$version-build$build.txt"
 $reportName = "Tunnel-$version-build$build-permissions.txt"
 $notesName = "NOTE-RELEASE-v$version.md"
@@ -62,15 +66,17 @@ function Write-ReleaseMetadata($directory, [bool]$existing) {
   }
   $permissions = & $aapt dump permissions $apk
   if ($LASTEXITCODE -ne 0 -or !$permissions) { throw 'Lettura permessi APK fallita.' }
-  $setupInfo = (Get-Item (Join-Path $directory $setupName)).VersionInfo
-  if ($setupInfo.FileVersion.Trim() -ne "$version.$build") {
-    throw "Versione setup inattesa: $($setupInfo.FileVersion)"
+  if (!$AndroidOnly) {
+    $setupInfo = (Get-Item (Join-Path $directory $setupName)).VersionInfo
+    if ($setupInfo.FileVersion.Trim() -ne "$version.$build") {
+      throw "Versione setup inattesa: $($setupInfo.FileVersion)"
+    }
   }
 
-  $artifacts = foreach ($name in $packageNames) {
+  $artifacts = @(foreach ($name in $packageNames) {
     $file = Get-Item -LiteralPath (Join-Path $directory $name)
     [ordered]@{ name = $name; sha256 = Get-Digest $file.FullName; size_bytes = $file.Length }
-  }
+  })
   $metadata = [ordered]@{}
   $metadata[$summaryName] = foreach ($artifact in $artifacts) {
     $line = '{0}  {1}' -f $artifact.sha256, $artifact.name
@@ -83,22 +89,36 @@ function Write-ReleaseMetadata($directory, [bool]$existing) {
     version = $version
     build = [int]$build
     source_commit = $null
-    artifacts = @($artifacts)
+  }
+  if ($AndroidOnly) {
+    $manifest.apk = $apkName
+    $manifest.sha256 = $artifacts[0].sha256
+    $manifest.size_bytes = $artifacts[0].size_bytes
+  } else {
+    $manifest.artifacts = $artifacts
   }
   if (Test-Path -LiteralPath $manifestPath) {
     $saved = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-    $manifest.source_commit = $saved.source_commit
     if ($saved.PSObject.Properties.Name -notcontains 'source_commit' -or
         ($null -ne $saved.source_commit -and $saved.source_commit -cnotmatch '^[0-9a-f]{40}$') -or
-        $saved.version -cne $version -or $saved.build -ne [int]$build -or
-        $saved.artifacts.Count -ne $artifacts.Count) {
+        $saved.version -cne $version -or $saved.build -ne [int]$build) {
       throw 'release.json esistente non coerente.'
     }
-    foreach ($artifact in $artifacts) {
-      $entry = @($saved.artifacts | Where-Object { $_.name -ceq $artifact.name })
-      if ($entry.Count -ne 1 -or $entry[0].sha256 -ne $artifact.sha256 -or
-          $entry[0].size_bytes -ne $artifact.size_bytes) {
-        throw "release.json non corrisponde a $($artifact.name)."
+    if ($AndroidOnly) {
+      if ($saved.apk -cne $manifest.apk -or $saved.sha256 -ne $manifest.sha256 -or
+          $saved.size_bytes -ne $manifest.size_bytes -or $null -ne $saved.artifacts) {
+        throw "release.json non corrisponde a $apkName."
+      }
+    } else {
+      if ($saved.artifacts.Count -ne $artifacts.Count) {
+        throw 'Numero di pacchetti inatteso in release.json.'
+      }
+      foreach ($artifact in $artifacts) {
+        $entry = @($saved.artifacts | Where-Object { $_.name -ceq $artifact.name })
+        if ($entry.Count -ne 1 -or $entry[0].sha256 -ne $artifact.sha256 -or
+            $entry[0].size_bytes -ne $artifact.size_bytes) {
+          throw "release.json non corrisponde a $($artifact.name)."
+        }
       }
     }
   } else {
@@ -132,42 +152,38 @@ if ($VerifyExisting) {
   Write-Output "Archivio verificato: $destination"
   return
 }
-if (!$VstSdkRoot) { throw 'Per preparare una release indicare -VstSdkRoot.' }
-
-$app = Join-Path $root 'apps\tunnel\build\windows\x64\runner\Release'
 $apk = Join-Path $root 'apps\tunnel\build\app\outputs\flutter-apk\app-debug.apk'
-$setup = Join-Path $root "artifacts\$setupName"
-$plugin = Join-Path $root "$PluginBuild\VST3\Release\TunnelAudio.vst3"
 $instructions = Join-Path $root "docs\releases\$instructionsName"
 $notes = Join-Path $root "docs\releases\v$version.md"
-$required = @(
-  (Join-Path $app 'tunnel.exe'), $apk, $setup, $instructions, $notes,
-  (Join-Path $plugin 'Contents\x86_64-win\TunnelAudio.vst3')
-)
-foreach ($part in @('', 'base', 'pluginterfaces', 'public.sdk')) {
-  $required += Join-Path (Join-Path $VstSdkRoot $part) 'LICENSE.txt'
-}
-foreach ($file in $required) {
+foreach ($file in @($apk, $instructions, $notes)) {
   if (!(Test-Path $file -PathType Leaf)) { throw "File richiesto assente: $file" }
 }
-$info = (Get-Item (Join-Path $app 'tunnel.exe')).VersionInfo
-if ($info.FileVersion -ne "$version+$build") {
-  throw "Versione eseguibile inattesa: $($info.FileVersion)"
-}
-$moduleInfo = Get-Content (Join-Path $plugin 'Contents\Resources\moduleinfo.json') -Raw
-if ($moduleInfo -notmatch '"Version"\s*:\s*"([^"]+)"' -or $Matches[1] -ne $version) {
-  throw 'Versione VST3 diversa dalla versione app'
-}
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$workspace = Join-Path $releaseRoot ('.stage-' + [guid]::NewGuid().ToString('N'))
-$candidate = Join-Path $workspace 'release'
-$stage = Join-Path $workspace 'plugin'
-New-Item -ItemType Directory -Path $candidate, $stage | Out-Null
-try {
-  Copy-Item $apk (Join-Path $candidate $apkName)
+
+function Copy-DesktopPackages($candidate, $stage) {
+  if (!$VstSdkRoot) { throw 'Per la release completa indicare -VstSdkRoot.' }
+  $app = Join-Path $root 'apps\tunnel\build\windows\x64\runner\Release'
+  $setup = Join-Path $root "artifacts\$setupName"
+  $plugin = Join-Path $root "$PluginBuild\VST3\Release\TunnelAudio.vst3"
+  $required = @((Join-Path $app 'tunnel.exe'), $setup,
+    (Join-Path $plugin 'Contents\x86_64-win\TunnelAudio.vst3'))
+  foreach ($part in @('', 'base', 'pluginterfaces', 'public.sdk')) {
+    $required += Join-Path (Join-Path $VstSdkRoot $part) 'LICENSE.txt'
+  }
+  foreach ($file in $required) {
+    if (!(Test-Path $file -PathType Leaf)) { throw "File richiesto assente: $file" }
+  }
+  $info = (Get-Item (Join-Path $app 'tunnel.exe')).VersionInfo
+  if ($info.FileVersion -ne "$version+$build") {
+    throw "Versione eseguibile inattesa: $($info.FileVersion)"
+  }
+  $moduleInfo = Get-Content (Join-Path $plugin 'Contents\Resources\moduleinfo.json') -Raw
+  if ($moduleInfo -notmatch '"Version"\s*:\s*"([^"]+)"' -or $Matches[1] -ne $version) {
+    throw 'Versione VST3 diversa dalla versione app'
+  }
+
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  New-Item -ItemType Directory -Path $stage | Out-Null
   Copy-Item $setup $candidate
-  Copy-Item $instructions $candidate
-  Copy-Item $notes (Join-Path $candidate $notesName)
   Copy-Item $plugin (Join-Path $stage 'TunnelAudio.vst3') -Recurse
   Copy-Item $instructions $stage
   $licenses = New-Item -ItemType Directory -Path (Join-Path $stage 'Licenze')
@@ -180,7 +196,18 @@ try {
     $stage, (Join-Path $candidate $pluginName), [IO.Compression.CompressionLevel]::Optimal, $false)
   [IO.Compression.ZipFile]::CreateFromDirectory(
     $app, (Join-Path $candidate $portableName), [IO.Compression.CompressionLevel]::Optimal, $true)
+}
 
+$workspace = Join-Path $releaseRoot ('.stage-' + [guid]::NewGuid().ToString('N'))
+$candidate = Join-Path $workspace 'release'
+New-Item -ItemType Directory -Path $candidate | Out-Null
+try {
+  Copy-Item $apk (Join-Path $candidate $apkName)
+  Copy-Item $instructions $candidate
+  Copy-Item $notes (Join-Path $candidate $notesName)
+  if (!$AndroidOnly) {
+    Copy-DesktopPackages $candidate (Join-Path $workspace 'plugin')
+  }
   if (Test-Path -LiteralPath $destination) {
     foreach ($name in $packageNames + @($instructionsName, $notesName)) {
       $prepared = Join-Path $candidate $name

@@ -78,7 +78,7 @@ Non è stata effettuata una verifica indipendente del nuovo protocollo.
 
 ## Obiettivo concordato
 
-Controllare un mix sugli speaker del telefono, non suonare con monitoring live.
+Controllare un mix dal telefono, con altoparlanti o cuffie, non suonare con monitoring live.
 Una sorgente REAPER e un telefono sulla LAN, anche Wi-Fi e senza Internet.
 Qualità e continuità prima della latenza minima; partenza da PCM stereo 48 kHz,
 buffer di rete iniziale di circa 150 ms. La latenza totale include anche DAW,
@@ -165,13 +165,14 @@ L'assenza di feedback o il blocco della UI non possono autorizzare una nuova ses
 - In background si sospendono server file, discovery e polling UI; rimangono
   socket audio, playback e heartbeat nativi. Prima di riaprire il server file
   si riconcilia lo stato reale del player.
-- Il servizio richiede audio focus e chiede come uscita lo speaker integrato.
-  La scelta effettiva del percorso rimane soggetta ad Android e al dispositivo.
+- Il servizio richiede audio focus e segue l'uscita multimediale scelta da
+  Android, anche quando si collegano cuffie durante l'ascolto.
 - Si usa il normale percorso `MEDIA/MUSIC`, senza richiedere il fast path
   low-latency: per il check del mix la qualità e la stabilità hanno precedenza
   sull'abbassamento della latenza a ogni costo.
-- Perdita dell'audio focus o cambio di uscita “noisy”: Stop, non ducking che
-  cambierebbe il livello del mix e non ripresa automatica.
+- Perdita dell'audio focus o avviso Android di passaggio a un'uscita che
+  potrebbe emettere suono all'esterno (per esempio dopo aver scollegato le
+  cuffie): Stop, senza abbassare il livello né riprendere automaticamente.
 - Scritture AudioTrack non bloccanti: Stop non lascia un worker appeso a
   un'uscita in pausa. Chiusura socket, AudioTrack, sessione media e lock
   avvengono sulle vie di fine/errore; la morte del processo libera le risorse OS.

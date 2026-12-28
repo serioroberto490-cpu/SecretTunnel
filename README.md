@@ -2,11 +2,11 @@
 
 Tunnel scambia file e foto tra PC Windows e telefoni Android sulla stessa rete locale. Con il plugin **Tunnel Audio** per REAPER puoi anche ascoltare il mix sul telefono.
 
-**Versione dei sorgenti: 0.4.8, build 13.** Per questa versione sono stati preparati il setup Windows, l'APK Android debug e gli ZIP di Windows portatile e del VST3.
+**Versione dei sorgenti: 0.4.9, build 14.** Questa pre-release aggiorna solo Android. Per Windows e il VST3 restano validi i pacchetti **0.4.8, build 13**.
 
 - [Download su GitHub Releases](https://github.com/serioroberto490-cpu/SecretTunnel/releases) — serve accesso al repository privato.
-- [Installazione, aggiornamento e prova della riconnessione](docs/releases/ISTRUZIONI-v0.4.8.md)
-- [Changelog](CHANGELOG.md) · [Note 0.4.8](docs/releases/v0.4.8.md) · [Guida al check mix](docs/audio-mix-check.md)
+- [Aggiornamento Android e prova delle cuffie](docs/releases/ISTRUZIONI-v0.4.9.md)
+- [Changelog](CHANGELOG.md) · [Note 0.4.9](docs/releases/v0.4.9.md) · [Guida al check mix](docs/audio-mix-check.md)
 
 ![Icona di Tunnel](apps/tunnel/android/app/src/main/res/mipmap-mdpi/ic_launcher.png)
 
@@ -16,7 +16,7 @@ Tunnel scambia file e foto tra PC Windows e telefoni Android sulla stessa rete l
 |---|---|---|
 | Windows x64 | `Tunnel-Setup-0.4.8-build13-x64.exe` | Installa per l'utente corrente. Il VST3 è facoltativo. Per aggiornare, esci dall'icona di Tunnel vicino all'orologio e avvia il setup senza disinstallare. Il setup non è firmato. |
 | Windows x64 portatile | `Tunnel-0.4.8-build13-windows-x64.zip` | Estrai tutto lo ZIP e avvia `tunnel.exe`. |
-| Android | `Tunnel-0.4.8-build13-android-debug.apk` | Installa l'APK di prova. Per aggiornare, usa un APK con la stessa firma senza disinstallare. |
+| Android | `Tunnel-0.4.9-build14-android-debug.apk` | Installa l'APK di prova sopra la versione esistente per conservare le associazioni. |
 
 1. Apri Tunnel su entrambi i dispositivi collegati alla stessa rete. Su Windows consenti l'accesso alla rete privata quando richiesto.
 2. Vai in **Impostazioni → Dispositivi → Cerca nella rete**. Per un nuovo dispositivo visibile, scegli **Bussa**: il destinatario accetta e mostra un codice di quattro cifre a chi ha bussato. Puoi usare anche QR o invito di testo.

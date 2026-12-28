@@ -1,13 +1,12 @@
 # Tunnel — prima implementazione funzionale
 
-Pre-release: 0.4.8 build 13 per Android, Windows e VST3.
-Pacchetti in `dist/releases/v0.4.8/` dalla root; versioni precedenti separate.
+Versione dei sorgenti: **0.4.9 build 14**. La pre-release è solo Android.
+Setup Windows e VST3 da installare restano alla **0.4.8 build 13**.
 Il [check mix](../../docs/audio-mix-check.md) è collegato nei sorgenti, con VST3,
 trasporto LAN cifrato e player Android a schermo spento; resta il collaudo fisico.
-APK Android debug, setup Windows, ZIP portatile e VST3 Release compilati.
 Il setup può installare e aggiornare anche il VST3, ricordando il percorso scelto.
-Distribuzione privata: [note della versione](../../docs/releases/v0.4.8.md)
-e [istruzioni di prova](../../docs/releases/ISTRUZIONI-v0.4.8.md).
+Distribuzione privata: [note della versione](../../docs/releases/v0.4.9.md)
+e [istruzioni di prova](../../docs/releases/ISTRUZIONI-v0.4.9.md).
 La versione compare nell'intestazione e nelle Impostazioni.
 
 Flutter 3.50+ / Dart 3.14+, Android e Windows.

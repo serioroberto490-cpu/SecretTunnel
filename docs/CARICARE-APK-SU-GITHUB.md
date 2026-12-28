@@ -1,7 +1,7 @@
 # Pubblicare manualmente Tunnel v0.3.0 su GitHub
 
-> **Versione successiva:** per i pacchetti **0.4.8+13** (Android, Windows e VST3),
-> vedere [`releases/v0.4.8.md`](releases/v0.4.8.md).
+> **Versione successiva:** per l'APK **0.4.9+14** vedere le [note Android](releases/v0.4.9.md).
+> Per setup Windows e VST3 restano validi i [pacchetti 0.4.8+13](releases/v0.4.8.md).
 > Per la procedura corrente di preparazione e pubblicazione, vedere [Release](RELEASES.md).
 > Questa pagina riguarda esclusivamente gli allegati precedenti **0.3.0**.
 > Se devi ancora pubblicare gli allegati 0.3.0, usa il commit **V0.3.0**

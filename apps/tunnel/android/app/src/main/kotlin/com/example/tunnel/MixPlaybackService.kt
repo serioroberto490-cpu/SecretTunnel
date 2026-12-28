@@ -272,14 +272,10 @@ class MixPlaybackService : Service() {
                         .setEncoding(AudioFormat.ENCODING_PCM_FLOAT).build())
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .setBufferSizeInBytes(maxOf(minimum, 1280 * 8))
-                // Mix checking prioritizes the normal high-quality MEDIA path,
-                // not an OEM fast path that may trade quality for latency.
+                // Use the normal MEDIA path for quality and follow Android's
+                // selected media output as headphones are connected.
                 output = builder.build()
                 check(output.state == AudioTrack.STATE_INITIALIZED) { "Uscita audio non disponibile" }
-                val speaker = getSystemService(AudioManager::class.java)
-                    .getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-                    .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-                if (speaker != null) output.setPreferredDevice(speaker)
                 track = output
                 while (running.get() && !buffer.primed()) Thread.sleep(5)
                 if (!running.get()) return@Thread

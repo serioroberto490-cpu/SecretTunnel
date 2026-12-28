@@ -149,8 +149,7 @@ bool FlutterWindow::OnCreate() {
       result->Success();
       PostMessage(GetHandle(), kExitNow, 0, 0);
     } else if (call.method_name() == "version") {
-      result->Success(flutter::EncodableValue(
-           std::string(FLUTTER_VERSION) + "+" + std::to_string(FLUTTER_VERSION_BUILD)));
+      result->Success(flutter::EncodableValue(std::string(FLUTTER_VERSION)));
     } else if (call.method_name() == "mixStartSender") {
       const auto* raw_port = Argument(call, "port");
       const auto* raw_key = Argument(call, "key");

@@ -2,7 +2,7 @@
 
 ## Prima della build
 
-1. Controlla il ramo, l'ultimo commit e lo stato Git. Per una nuova release autorizzata, allinea `apps/tunnel/pubspec.yaml`, versione del VST3, UI, README e changelog. Usa PATCH per correzioni, MINOR per aggiunte compatibili, MAJOR per cambi incompatibili; incrementa sempre il build Android.
+1. Controlla il ramo, l'ultimo commit e lo stato Git. Per una nuova release autorizzata, allinea `apps/tunnel/pubspec.yaml`, UI, README e changelog. Allinea i metadati VST3 quando pubblichi anche il plugin. Usa PATCH per correzioni, MINOR per aggiunte compatibili, MAJOR per cambi incompatibili; incrementa sempre il build Android.
 2. Prepara `docs/releases/vX.Y.Z.md` e `docs/releases/ISTRUZIONI-vX.Y.Z.md`. Esegui i test pertinenti e indica in nota eventuali verifiche non svolte. Il setup Windows è attualmente non firmato.
 3. Segui i [prerequisiti](SVILUPPO.md). Per compilare i pacchetti serve una richiesta esplicita. Usa il [VST3 Release](audio-mix-check.md#buildtest-di-sviluppo-non-distribuzione) e il setup descritto nella [guida Windows](installer-windows.md#build). L'APK debug deve mantenere la firma originale.
 
@@ -17,6 +17,8 @@ Da PowerShell, nella radice; usa gli stessi percorsi SDK e build usati per il VS
 ```
 
 Il comando confeziona le build esistenti sotto `dist/releases/vX.Y.Z/`. Controlla la versione di app Windows, setup e VST3, identificativo e versioni dell'APK e la firma Android originale. Genera checksum, report dei permessi dichiarati dall'APK e manifest. Una seconda esecuzione verifica l'archivio e rifiuta input diversi; non sovrascrive i file già validi.
+
+Per una release solo Android, come la [0.4.9](releases/v0.4.9.md), usa `.\scripts\stage-mix-release.ps1 -AndroidOnly`. Confeziona l'APK già compilato; non serve il VST3 SDK. Per rileggere lo stesso archivio usa `-AndroidOnly -VerifyExisting`.
 
 Se hai solo l'archivio della versione corrente, il seguente comando verifica i pacchetti usando il riepilogo checksum originale, controlla setup e APK e completa i metadati mancanti senza ricomprimere gli ZIP:
 
@@ -36,7 +38,7 @@ Se SDK Android o Build Tools sono altrove, passa `-AndroidBuildTools` anche in q
 | `TunnelAudio-X.Y.Z-buildN-vst3-windows-x64.zip` | VST3 e licenze |
 | `*.sha256` e `SHA256SUMS-X.Y.Z-buildN.txt` | Digest SHA-256 e nome file, separati da due spazi |
 | `Tunnel-X.Y.Z-buildN-permissions.txt` | Permessi dichiarati dall'APK effettivo |
-| `release.json` | `version` (stringa), `build` (numero), `source_commit` (commit dimostrato o `null`) e `artifacts` (`name`, `sha256`, `size_bytes` per ogni pacchetto) |
+| `release.json` | `version`, `build`, `source_commit` (commit dimostrato o `null`); `artifacts` (`name`, `sha256`, `size_bytes` per ogni pacchetto) oppure, per il solo Android, `apk`, `sha256` e `size_bytes` |
 | `NOTE-RELEASE-vX.Y.Z.md` e `ISTRUZIONI-vX.Y.Z.md` | Copie delle note e delle istruzioni versionate |
 
 Non cambiare `source_commit` solo perché esiste un tag o è stato effettuato un push dopo la build. Per la **0.4.8 build 13** resta `null`: i pacchetti precedono il commit e non c'è una verifica della corrispondenza. Le [note 0.4.8](releases/v0.4.8.md) riportano gli allegati base di quella pre-release.
